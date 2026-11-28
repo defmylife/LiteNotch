@@ -466,6 +466,9 @@ impl Agents {
         now_ms: u64,
     ) -> Option<Resolved> {
         let req = self.pending.iter().find(|r| r.id == request_id)?;
+        // A long question set is `truncated` (its text alone can pass the
+        // review cap) yet answerable: the form shows every question and
+        // option in full, and the input goes back with only `answers` added.
         if req.questions.is_empty() || answers.len() != req.questions.len() {
             return None;
         }

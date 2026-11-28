@@ -33,7 +33,8 @@ scripts/coverage.sh                         # tests under coverage, fails < 90 %
 swift test --package-path macos             # shell tests
 swift format --in-place --recursive macos/Sources macos/Tests   # style: macos/../.swift-format; CI lints with --strict
 scripts/build-app.sh                        # → dist/LiteNotch.app (release, ad-hoc signed)
-scripts/bench.sh                            # memory / CPU / bundle size vs budget (all scenarios side by side, ~35 s)
+scripts/build-app.sh --bench                # → dist/LiteNotch-bench.app (the only build with the bench switches)
+scripts/bench.sh                            # memory / CPU / bundle size vs budget (all scenarios side by side, ~35 s; needs --bench build)
 open dist/LiteNotch.app
 ```
 
@@ -120,6 +121,24 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   not held by focus. A countdown peek fires when time left crosses the
   mark while running; pausing keeps time left still, so it never repeats.
   Warning times join `next_deadline`, so peeks add no polling.
+  Beside a hardware notch a peek alone (no second activity, no dot) has
+  wings of its own widths (`NotchLayout.wings`, `NotchGeometry.peekWings`):
+  the icon side just fits the icon, the text side the measured text up to
+  `peekTextMax` (170, Island 110), past which it scrolls. The shape then
+  moves by `NotchLayout.shift` so the camera stays between the wings (drawn
+  with `.offset`, hit test and pointer column shifted the same). Equal
+  130 pt wings left "Relax" in a wide shape and a gap between the song's
+  artwork and the camera. Two activities beside a notch also get a side
+  each of its own width (an agent's lone icon beside the stretch gauge had
+  the gauge's room, mostly empty), and day progress or a gauge alone, whose
+  icon and percent are both on the left, gets a right side of just its
+  padding. One activity otherwise keeps equal wings (the time-left peek
+  too: short, always the same width); music
+  playing, Attached beside a notch, keeps the artwork and the equaliser
+  as far from the outer ends as the artwork is from the bottom
+  (`NotchLayout.mediaEdge`, 6 pt on a 32 pt notch; 12 pt looked wider than
+  the space below) and 8 pt from the camera. Checked in
+  the running app by the user with a demo of every peek and banner.
   Three wellbeing peeks (`ActivityKind::Nudge`), each with an Off choice
   (the eye break and the gauges in Settings › Day, the line after a break in Settings › Timer). The eye break and the gauges both count screen time only
   (`Core::is_away`: the shell's `screen_away` or `lid_shut`, which is the lid
@@ -284,9 +303,9 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   Settings is a sidebar of feature categories (`AppModel.settingsSection`,
   so other tabs can deep-link), most used first since the last ones sit
   below the fold. General starts with Quit (there is no Dock icon) and
-  folds the choices a newcomer cannot predict (notch style, closed notch,
-  Shrink, Panel) under "More options"; snapshots and `OverflowTests`
-  open it (`SettingsTab.showMoreOptions`). The colour eyedropper is in
+  lists every choice in one place (notch style, closed notch, Shrink and
+  Panel included); a "More options" fold for those four was tried and
+  dropped, the user found one list easier. The colour eyedropper is in
   the Clipboard tab, where picked colours land. The first launch opens the
   panel once on a welcome card on Home (`AppModel.welcomeIfFirstRun`,
   remembered in `UserDefaults` as soon as it shows; never in a benchmark
@@ -713,7 +732,11 @@ command after changing the core.
     and bidi characters become U+FFFD). If it cannot be reviewed in full —
     over 4000 chars or 60 lines, or padded with blank lines — it is
     `truncated` and cannot be allowed from the notch: the core turns Allow
-    into Pass, and the shell hides the button. The shell renders such text
+    into Pass, and the shell hides the button. An `AskUserQuestion` is
+    the exception: a long question set is `truncated` in normal use, and
+    it is answered from the form, which shows every question and option in
+    full; the input goes back with only `answers` added. Refusing it was
+    tried in the 0.2.8 audit and dropped, as it broke real questions. The shell renders such text
     with `Text(verbatim:)`.
   - Notifications arriving over the socket are capped in length, limited to
     High priority and a 60 s ttl. Text captured from other apps' banners and
@@ -848,10 +871,17 @@ alone and only that result counts. `--serial` runs them one at a time:
 | dayover | the closed notch on day progress after the day ended (every icon change past; `ChangeSchedule` hands SwiftUI only times to come, `.explicit` with past ones redrew nonstop) | ≤ 1.0 % | ≤ 30 MB |
 | closedglass | the closed notch drawn with glass (Island, Match theme, light) and a countdown; needs a display without a notch | ≤ 1.0 % | ≤ 30 MB |
 
-Bundle ≤ 15 MB; Rust line coverage ≥ 90 %. The app reads a few
+Bundle ≤ 15 MB (measured on `dist/LiteNotch.app`); Rust line coverage ≥ 90 %.
+The scenarios run `dist/LiteNotch-bench.app` (`build-app.sh --bench`,
+`-DLITENOTCH_BENCH`), the only build that reads `LITENOTCH_DATA_DIR` and the
 `LITENOTCH_BENCH_*` variables (start-up commands, open the panel, a stand-in
-now-playing library) only when `LITENOTCH_DATA_DIR` is set too; see `Bench`
-in `macos/Sources/LiteNotch/main.swift`. Add a scenario here when a feature
+now-playing library); see `Bench` in `macos/Sources/LiteNotch/main.swift`.
+They were in every build until 0.2.8-beta: the start-up commands go through
+the user's own click path (settings, hook install), which the socket is
+built never to reach, and the library would be loaded into the entitled
+perl, so any process of the user's that relaunched LiteNotch with its own
+environment could use them. `build-app.sh` fails a normal build whose
+binary still names them; CI and the release build both variants. Add a scenario here when a feature
 adds steady work (a timer, an animation, a poll). RSS is about 65 MB but
 mostly shared framework pages, so the budget is on physical footprint.
 Single runs occasionally show a short burst (an outside event such as a
@@ -892,10 +922,7 @@ the plain animation.
 
 ## Not done yet
 
-- Before a public release (security review, Nov 2026): compile the
-  `LITENOTCH_BENCH_*` switches out of release builds (bench a separate
-  build), stop `LITENOTCH_DATA_DIR` from chmod-ing a folder LiteNotch did
-  not create, downsample now-playing artwork and bound pasteboard text
+- Before a public release (security review, Nov 2026): downsample now-playing artwork and bound pasteboard text
   before converting it, Developer ID signing + notarization (then drop the
   cask's quarantine removal). (`cargo deny check` runs in CI and weekly and
   covers RustSec advisories, so a separate `cargo audit` is not needed.)

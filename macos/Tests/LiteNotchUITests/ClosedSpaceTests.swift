@@ -86,9 +86,10 @@ final class ClosedSpaceTests: XCTestCase {
                 artworkInset: (layout.capsuleHeight - min(20, layout.capsuleHeight - 4)) / 2,
                 oneRow: layout.oneRow)
         }
+        let w = layout.wings(for: content)
         return ClosedActivityView(
             content: content, notchWidth: layout.notch.width, ear: 0,
-            wing: layout.wingWidth(for: content), oneRow: layout.oneRow)
+            wing: w.left, rightWing: w.right, oneRow: layout.oneRow, mediaEdge: layout.mediaEdge)
     }
 
     /// Fails when what is drawn is wider than the room the layout gives it.
@@ -98,12 +99,49 @@ final class ClosedSpaceTests: XCTestCase {
         if m.layout.oneRow, content.primary != nil {
             XCTAssertLessThanOrEqual(width(v.row), shape + 0.5, "\(m.name): \(what) in one row")
         } else {
-            let wing = m.layout.wingWidth(for: content)
-            XCTAssertLessThanOrEqual(width(v.left), wing + 0.5, "\(m.name): left side of \(what)")
-            XCTAssertLessThanOrEqual(width(v.right), wing + 0.5, "\(m.name): right side of \(what)")
+            let w = m.layout.wings(for: content)
+            XCTAssertLessThanOrEqual(width(v.left), w.left + 0.5, "\(m.name): left side of \(what)")
+            XCTAssertLessThanOrEqual(width(v.right), w.right + 0.5, "\(m.name): right side of \(what)")
             XCTAssertEqual(
-                shape, m.layout.centerWidth + 2 * wing, accuracy: 0.5,
+                shape, m.layout.centerWidth + w.left + w.right, accuracy: 0.5,
                 "\(m.name): the shape is the middle plus both sides for \(what)")
+        }
+    }
+
+    /// Music sharing the notch keeps the ordinary padding, as the other
+    /// side does; the tighter `mediaEdge` is for music alone. With it the
+    /// artwork sat 6 pt from its end and the other activity 12 pt.
+    func testMusicPairedHasTheSamePaddingAtBothEnds() {
+        let media = CompactView(kind: .media, title: "Song", value: "", endsAtMs: nil, totalSecs: nil, count: 0)
+        let agent = CompactView(kind: .agent, title: "Fix CI", value: "", endsAtMs: nil, totalSecs: nil, count: 1)
+        let pair = ClosedContent(primary: media, secondary: agent)
+        func left(_ edge: CGFloat?) -> CGFloat {
+            width(ClosedActivityView(content: pair, notchWidth: 185, ear: 0, wing: 80, mediaEdge: edge).left)
+        }
+        XCTAssertEqual(left(6), left(nil), accuracy: 0.5)
+        let alone = ClosedContent(primary: media)
+        XCTAssertEqual(
+            width(ClosedActivityView(content: alone, notchWidth: 185, ear: 0, wing: 40, mediaEdge: 6).left)
+                + 6,
+            width(ClosedActivityView(content: alone, notchWidth: 185, ear: 0, wing: 40).left), accuracy: 0.5)
+    }
+
+    /// Two activities beside a notch: each side as wide as its own. An
+    /// agent's icon beside the stretch gauge once had the gauge's width,
+    /// most of it empty; day progress alone had an empty right side as wide
+    /// as its left.
+    func testEachSideOfANotchFitsItsOwnActivity() {
+        let agent = CompactView(kind: .agent, title: "Fix CI", value: "", endsAtMs: nil, totalSecs: nil, count: 1)
+        let gauge = CompactView(kind: .body, title: "Stretch", value: "0%", endsAtMs: nil, totalSecs: 3600, count: 0)
+        for island in [false, true] {
+            let layout = NotchLayout(
+                style: island ? .island : .attached, notch: CGSize(width: 185, height: 32), hasNotch: true,
+                menuBarHeight: 32)
+            let pair = layout.wings(for: ClosedContent(primary: agent, secondary: gauge))
+            XCTAssertLessThan(pair.left, pair.right - 30, "island \(island)")
+            let day = layout.wings(for: ClosedContent(primary: gauge))
+            XCTAssertLessThanOrEqual(day.right, 12, "island \(island)")
+            XCTAssertEqual(layout.shift(for: .closed, content: ClosedContent(primary: gauge)), (day.right - day.left) / 2)
         }
     }
 
@@ -142,10 +180,10 @@ final class ClosedSpaceTests: XCTestCase {
                     if layout.oneRow, content.primary != nil {
                         XCTAssertLessThanOrEqual(width(v.row), shape + 0.5, name)
                     } else {
-                        let wing = layout.wingWidth(for: content)
-                        XCTAssertLessThanOrEqual(width(v.left), wing + 0.5, name)
-                        XCTAssertLessThanOrEqual(width(v.right), wing + 0.5, name)
-                        XCTAssertEqual(shape, layout.centerWidth + 2 * wing, accuracy: 0.5, name)
+                        let w = layout.wings(for: content)
+                        XCTAssertLessThanOrEqual(width(v.left), w.left + 0.5, name)
+                        XCTAssertLessThanOrEqual(width(v.right), w.right + 0.5, name)
+                        XCTAssertEqual(shape, layout.centerWidth + w.left + w.right, accuracy: 0.5, name)
                     }
                     // Room for it inside the Settings pane.
                     XCTAssertLessThanOrEqual(shape, 400, name)

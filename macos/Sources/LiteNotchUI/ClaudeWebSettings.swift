@@ -19,8 +19,22 @@ struct ClaudeWebSettings: View {
                 Text(verbatim: ClaudeWebText.intro).nfont(.caption).foregroundStyle(NT.text3)
                     .fixedSize(horizontal: false, vertical: true)
             }
+            if !agent.webAccounts.contains(where: { $0.id == ClaudeAppSignIn.accountId }) {
+                HStack(spacing: 8) {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(verbatim: "Claude app").nfont(.body).foregroundStyle(NT.text1)
+                        Text(verbatim: ClaudeWebText.appCaption).nfont(.caption).foregroundStyle(NT.text3)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer(minLength: 4)
+                    TextPill(title: "Use its sign-in", tint: NT.onAccent, background: NT.accent, height: 22, action: useApp)
+                }
+            }
             ForEach(agent.webAccounts) { a in account(a) }
-            if agent.webAccounts.count < 8 { addForm }
+            if agent.webAccounts.count < 8 {
+                Text(verbatim: "Or add an account by its session key").nfont(.caption).foregroundStyle(NT.text3)
+                addForm
+            }
         }
     }
 
@@ -77,6 +91,15 @@ struct ClaudeWebSettings: View {
         .background(NT.fill, in: RoundedRectangle(cornerRadius: NT.radiusControl, style: .continuous))
     }
 
+    private func useApp() {
+        agent.webAccounts.insert(WebAccount(id: ClaudeAppSignIn.accountId, label: "Claude app"), at: 0)
+        agent.webActive = ClaudeAppSignIn.accountId
+        // The settings reach the core first; the reading follows them.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+            model.refreshClaudeWeb([ClaudeAppSignIn.accountId], force: true)
+        }
+    }
+
     private func add() {
         guard let clean = ClaudeWeb.cleanKey(key) else {
             problem = ClaudeWebText.badKey
@@ -100,7 +123,8 @@ struct ClaudeWebSettings: View {
 }
 
 enum ClaudeWebText {
-    static let intro = "Reads each account\u{2019}s 5-hour and weekly limits from claude.ai with its session key (the sessionKey cookie), kept in the Keychain. Read when you come to the Claude app, never on a timer. claude.ai\u{2019}s own interface, not documented: it may stop working."
+    static let intro = "The 5-hour and weekly limits of the Claude app\u{2019}s account, from claude.ai. Read when you come to the Claude app, never on a timer. claude.ai\u{2019}s own interface, not documented: it may stop working."
+    static let appCaption = "Reads the account the Claude app is signed in to, from its own cookies; nothing to paste. macOS asks once whether \u{201C}security\u{201D} may read \u{201C}Claude Safe Storage\u{201D}."
     static let badKey = "That does not look like a session key. Paste the value of the sessionKey cookie."
 
     static func oauthCaption(_ r: WebUsage?) -> String {

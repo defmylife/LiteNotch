@@ -653,6 +653,16 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   (the CLI marks each status line `litenotch_source` from
   `CLAUDE_CODE_ENTRYPOINT`); a terminal's use its status line and the Claude
   Code login reading, the newer first per window.
+- **The Claude app's sign-in** (Settings › Agents › Claude app › Use its
+  sign-in; adds the web account `claude-app`): instead of a pasted key, the
+  shell decrypts the Claude desktop app's own `sessionKey` and
+  `lastActiveOrg` cookies from `~/Library/Application Support/Claude/Cookies`
+  (Chromium: `v10`, AES-128-CBC, key PBKDF2-SHA1 of the Keychain item
+  `Claude Safe Storage` read with `/usr/bin/security`, salt `saltysalt`,
+  1003 rounds; database version 24+ prefixes 32 bytes of domain hash), at
+  each reading, read-only (`immutable=1`), nothing stored
+  (`ClaudeAppSignIn.swift`). It follows the account the app is signed in to
+  and asks that organization first.
 - **Claude Code login reading** (`agent.oauth_usage`, off by default): the
   shell reads Claude Code's token from Keychain item `Claude Code-credentials`
   with `/usr/bin/security` (macOS asks about `security`, not each build),

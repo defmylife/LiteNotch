@@ -29,8 +29,13 @@ public enum ClaudeWeb {
     /// so it can go into a URL path.
     static func orgIds(_ data: Data) -> [String] {
         guard let list = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else { return [] }
-        return list.compactMap { $0["uuid"] as? String }
-            .filter { id in !id.isEmpty && id.count <= 64 && id.unicodeScalars.allSatisfy { $0.isASCII && (CharacterSet.alphanumerics.contains($0) || $0 == "-") } }
+        return list.compactMap { $0["uuid"] as? String }.filter(plainId)
+    }
+
+    /// Letters, digits and `-` only, 1 to 64 characters: safe in a URL path.
+    static func plainId(_ id: String) -> Bool {
+        !id.isEmpty && id.count <= 64
+            && id.unicodeScalars.allSatisfy { $0.isASCII && (CharacterSet.alphanumerics.contains($0) || $0 == "-") }
     }
 
     static let session: URLSession = {
@@ -56,8 +61,14 @@ public enum ClaudeWeb {
         return (http.statusCode, data)
     }
 
-    /// The usage answer's body for the account behind `key`, or why there is none.
-    public static func fetch(key: String) async -> (body: String?, error: String?) {
+    /// The usage answer's body for the account behind `key`, or why there
+    /// is none. `org`: the organization to ask first (the one the Claude app
+    /// uses), when known.
+    public static func fetch(key: String, org: String? = nil) async -> (body: String?, error: String?) {
+        if let org, let (s, body) = await get("/api/organizations/\(org)/usage", key: key), s == 200,
+           let text = String(data: body, encoding: .utf8), text.contains("five_hour") || text.contains("limits") {
+            return (text, nil)
+        }
         guard let (status, data) = await get("/api/organizations", key: key) else {
             return (nil, "Could not reach claude.ai")
         }
@@ -190,8 +201,13 @@ public final class ClaudeWebRefresher {
     private var last: [String: Date] = [:]
     private var running: Set<String> = []
     /// Swapped in tests.
-    var fetch: (String) async -> (body: String?, error: String?) = ClaudeWeb.fetch(key:)
-    var loadKey: (String) -> String? = ClaudeWebKeychain.load(account:)
+    var fetch: (String, String?) async -> (body: String?, error: String?) = ClaudeWeb.fetch(key:org:)
+    /// The session key (and organization) for an account: the Claude app's
+    /// own sign-in, read fresh each time, or a pasted key from the Keychain.
+    var loadKey: (String) -> (key: String?, org: String?, error: String?) = { id in
+        if id == ClaudeAppSignIn.accountId { return ClaudeAppSignIn.read() }
+        return ClaudeWebKeychain.load(account: id).map { ($0, nil, nil) } ?? (nil, nil, "No session key saved")
+    }
 
     init(model: AppModel) { self.model = model }
 
@@ -199,14 +215,17 @@ public final class ClaudeWebRefresher {
     public func refresh(_ ids: [String], force: Bool = false) {
         for id in ids where !running.contains(id) {
             if !force, let t = last[id], Date().timeIntervalSince(t) < 60 { continue }
-            guard let key = loadKey(id) else {
-                model?.send(.claudeWebUsage(account: id, body: nil, error: "No session key saved"))
-                continue
-            }
             running.insert(id)
             last[id] = Date()
-            Task { @MainActor [weak self, fetch] in
-                let r = await fetch(key)
+            Task { @MainActor [weak self, fetch, loadKey] in
+                // Off the main thread: `security` may wait for the user.
+                let login = await Task.detached { loadKey(id) }.value
+                guard let key = login.key else {
+                    self?.running.remove(id)
+                    self?.model?.send(.claudeWebUsage(account: id, body: nil, error: login.error ?? "No session key saved"))
+                    return
+                }
+                let r = await fetch(key, login.org)
                 self?.running.remove(id)
                 self?.model?.send(.claudeWebUsage(account: id, body: r.body, error: r.error))
             }

@@ -1,3 +1,4 @@
+import CommonCrypto
 import XCTest
 
 @testable import LiteNotchUI
@@ -24,8 +25,13 @@ final class ClaudeWebTests: XCTestCase {
         let app = AppModel(bridge: bridge)
         var fetched = 0
         let r = app.claudeWeb
-        r.loadKey = { $0 == "a" ? "key" : nil }
-        r.fetch = { _ in fetched += 1; return (#"{"five_hour":{"utilization":1}}"#, nil) }
+        r.loadKey = { id -> (key: String?, org: String?, error: String?) in
+            id == "a" ? ("key", nil, nil) : (nil, nil, "No session key saved")
+        }
+        r.fetch = { _, _ -> (body: String?, error: String?) in
+            fetched += 1
+            return (#"{"five_hour":{"utilization":1}}"#, nil)
+        }
         r.refresh(["a", "b"])
         try await Task.sleep(nanoseconds: 100_000_000)
         r.refresh(["a"])
@@ -77,5 +83,31 @@ final class ClaudeWebTests: XCTestCase {
         let sent = bridge.sentObjects.filter { $0["cmd"] as? String == "claude_oauth_usage" }
         XCTAssertEqual(sent.count, 2)
         XCTAssertFalse(sent.contains { "\($0)".contains("sk-ant") }, "the token never leaves the shell")
+    }
+
+    /// Encrypts like Chromium on macOS, so decryption can be checked.
+    private func chromium(_ plain: [UInt8], password: String) -> Data {
+        var key = [UInt8](repeating: 0, count: kCCKeySizeAES128)
+        let salt = Array("saltysalt".utf8)
+        _ = password.withCString {
+            CCKeyDerivationPBKDF(CCPBKDFAlgorithm(kCCPBKDF2), $0, strlen($0), salt, salt.count,
+                                 CCPseudoRandomAlgorithm(kCCPRFHmacAlgSHA1), 1003, &key, key.count)
+        }
+        let iv = [UInt8](repeating: 0x20, count: 16)
+        var out = [UInt8](repeating: 0, count: plain.count + 16)
+        var moved = 0
+        _ = CCCrypt(CCOperation(kCCEncrypt), CCAlgorithm(kCCAlgorithmAES), CCOptions(kCCOptionPKCS7Padding),
+                    key, key.count, iv, plain, plain.count, &out, out.count, &moved)
+        return Data("v10".utf8) + Data(out.prefix(moved))
+    }
+
+    func testTheClaudeAppCookieIsDecryptedForBothDatabaseVersions() {
+        let value = Array("sk-ant-sid01-abc".utf8)
+        let old = chromium(value, password: "pw")
+        XCTAssertEqual(ClaudeAppSignIn.decrypt(old, password: "pw", version: 23), "sk-ant-sid01-abc")
+        let new = chromium([UInt8](repeating: 7, count: 32) + value, password: "pw")
+        XCTAssertEqual(ClaudeAppSignIn.decrypt(new, password: "pw", version: 24), "sk-ant-sid01-abc")
+        XCTAssertNil(ClaudeAppSignIn.decrypt(old, password: "wrong", version: 23))
+        XCTAssertNil(ClaudeAppSignIn.decrypt(Data("v11xx".utf8), password: "pw", version: 24))
     }
 }

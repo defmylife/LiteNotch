@@ -75,7 +75,8 @@ struct AgentList: View {
         let limitsOn = agent.oauthUsage || statusline
         return row(
             .claudeCode, name: "Claude Code",
-            caption: !hooks ? "Sessions, approvals and limits"
+            caption: !hooks
+                ? "Sessions, approvals and limits"
                 : limitsOn ? "Connected \u{00B7} sessions, approvals, limits" : "Connected \u{00B7} sessions, approvals",
             showLimits: hooks && limitsOn
         ) {
@@ -124,7 +125,8 @@ struct AgentList: View {
         if kind == .codex {
             row(
                 kind, name: c.name,
-                caption: !installed ? (c.present ? "Sessions, approvals and limits" : "Not found on this Mac")
+                caption: !installed
+                    ? (c.present ? "Sessions, approvals and limits" : "Not found on this Mac")
                     : agent.codexUsage ? "Connected \u{00B7} sessions, approvals, limits" : "Connected \u{00B7} sessions, approvals",
                 dim: !c.present, showLimits: installed && agent.codexUsage
             ) {
@@ -145,7 +147,8 @@ struct AgentList: View {
         } else {
             row(
                 kind, name: c.name,
-                caption: !c.present && !installed ? "Not found on this Mac"
+                caption: !c.present && !installed
+                    ? "Not found on this Mac"
                     : (installed ? "Connected \u{00B7} activity" : "Activity") + " \u{00B7} keeps no limits",
                 dim: !c.present, showLimits: false
             ) {
@@ -214,7 +217,9 @@ struct AgentList: View {
     }
 
     private func infoButton(_ kind: AgentRowKind) -> some View {
-        Button { info = info == kind ? nil : kind } label: {
+        Button {
+            info = info == kind ? nil : kind
+        } label: {
             Image(systemName: info == kind ? "info.circle.fill" : "info.circle")
                 .font(.system(size: 11)).foregroundStyle(NT.text3).contentShape(Rectangle())
         }
@@ -238,9 +243,11 @@ enum AccountsText {
     static func permission(_ kind: AgentRowKind) -> String? {
         switch kind {
         case .claudeApp:
-            return "macOS will ask whether \u{201C}security\u{201D} may use \u{201C}Claude Safe Storage\u{201D}. That is the key Claude Desktop locks its saved sign-in with. LiteNotch uses it only to read the claude.ai sign-in and ask claude.ai for your limits; nothing is saved or sent anywhere else. Choose Always Allow so it doesn\u{2019}t ask each time. Other apps that use the \u{201C}security\u{201D} tool could then read it too; you can take it back in Keychain Access."
+            return
+                "macOS will ask whether \u{201C}security\u{201D} may use \u{201C}Claude Safe Storage\u{201D}. That is the key Claude Desktop locks its saved sign-in with. LiteNotch uses it only to read the claude.ai sign-in and ask claude.ai for your limits; nothing is saved or sent anywhere else. Choose Always Allow so it doesn\u{2019}t ask each time. Other apps that use the \u{201C}security\u{201D} tool could then read it too; you can take it back in Keychain Access."
         case .claudeCode:
-            return "macOS may ask whether \u{201C}security\u{201D} may use \u{201C}Claude Code-credentials\u{201D}, Claude Code\u{2019}s own login. LiteNotch only reads it to ask Anthropic for your limits; it never changes or renews it, and nothing is saved. Choose Always Allow so it doesn\u{2019}t ask each time. Other apps that use the \u{201C}security\u{201D} tool could then read it too; you can take it back in Keychain Access."
+            return
+                "macOS may ask whether \u{201C}security\u{201D} may use \u{201C}Claude Code-credentials\u{201D}, Claude Code\u{2019}s own login. LiteNotch only reads it to ask Anthropic for your limits; it never changes or renews it, and nothing is saved. Choose Always Allow so it doesn\u{2019}t ask each time. Other apps that use the \u{201C}security\u{201D} tool could then read it too; you can take it back in Keychain Access."
         case .codex, .gemini, .antigravity:
             return nil
         }
@@ -249,9 +256,11 @@ enum AccountsText {
     /// An account's two windows as gauges, or why there are none.
     static func reading(_ kind: UsageAccountKind, _ u: UsageSnapshot) -> (gauges: [LimitGauge], error: String?) {
         func gauges(_ five: RateWindow?, _ seven: RateWindow?) -> [LimitGauge] {
-            [five.map { LimitGauge(label: "5h", usedPct: $0.usedPct, resetsAtMs: $0.resetsAtMs, windowMins: 300) },
-             seven.map { LimitGauge(label: "7d", usedPct: $0.usedPct, resetsAtMs: $0.resetsAtMs, windowMins: 10_080) }]
-                .compactMap { $0 }
+            [
+                five.map { LimitGauge(label: "5h", usedPct: $0.usedPct, resetsAtMs: $0.resetsAtMs, windowMins: 300) },
+                seven.map { LimitGauge(label: "7d", usedPct: $0.usedPct, resetsAtMs: $0.resetsAtMs, windowMins: 10_080) },
+            ]
+            .compactMap { $0 }
         }
         switch kind {
         case .claudeApp:
@@ -263,7 +272,11 @@ enum AccountsText {
             return (g, g.isEmpty ? (u.oauth?.error ?? "Shows after your next Claude Code message") : nil)
         case .codex:
             let g = [u.codex?.primary, u.codex?.secondary].compactMap { $0 }.sorted { $0.windowMins < $1.windowMins }
-                .map { LimitGauge(label: Format.windowName(minutes: $0.windowMins), usedPct: $0.usedPct, resetsAtMs: $0.resetsAtMs, windowMins: $0.windowMins) }
+                .map {
+                    LimitGauge(
+                        label: Format.windowName(minutes: $0.windowMins), usedPct: $0.usedPct, resetsAtMs: $0.resetsAtMs,
+                        windowMins: $0.windowMins)
+                }
             return (g, g.isEmpty ? "Shows after Codex\u{2019}s next reply" : nil)
         }
     }

@@ -69,11 +69,13 @@ public enum ClaudeAppSignIn {
         var version = 0
         var stmt: OpaquePointer?
         if sqlite3_prepare_v2(db, "SELECT value FROM meta WHERE key = 'version'", -1, &stmt, nil) == SQLITE_OK,
-           sqlite3_step(stmt) == SQLITE_ROW, let v = sqlite3_column_text(stmt, 0) {
+            sqlite3_step(stmt) == SQLITE_ROW, let v = sqlite3_column_text(stmt, 0)
+        {
             version = Int(String(cString: v)) ?? 0
         }
         sqlite3_finalize(stmt)
-        let sql = "SELECT name, encrypted_value FROM cookies WHERE host_key IN ('.claude.ai', 'claude.ai') "
+        let sql =
+            "SELECT name, encrypted_value FROM cookies WHERE host_key IN ('.claude.ai', 'claude.ai') "
             + "AND name IN ('sessionKey', 'lastActiveOrg') ORDER BY expires_utc DESC"
         guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else { return nil }
         defer { sqlite3_finalize(stmt) }

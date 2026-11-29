@@ -43,13 +43,15 @@ final class ClaudeWebTests: XCTestCase {
         let sent = bridge.sentObjects.filter { $0["cmd"] as? String == "claude_web_usage" }
         XCTAssertEqual(sent.count, 3)
         XCTAssertTrue(sent.contains { $0["account"] as? String == "b" && $0["error"] as? String == "No session key saved" })
-        XCTAssertFalse(bridge.sentObjects.contains { "\($0)".contains("\"key\"") || $0.values.contains { "\($0)" == "key" } }, "the key is never sent")
+        XCTAssertFalse(
+            bridge.sentObjects.contains { "\($0)".contains("\"key\"") || $0.values.contains { "\($0)" == "key" } }, "the key is never sent")
     }
 
     func testClaudeCodeLoginIsReadOnlyWhenUsable() {
         let tok = "sk-ant-oat01-" + String(repeating: "x", count: 30)
         func login(_ fields: String) -> Data { Data(#"{"claudeAiOauth":{"accessToken":"\#(tok)"\#(fields)}}"#.utf8) }
-        XCTAssertEqual(ClaudeCodeLogin.parse(login(#","expiresAt":2000,"scopes":["user:inference","user:profile"]"#), nowMs: 1000).token, tok)
+        XCTAssertEqual(
+            ClaudeCodeLogin.parse(login(#","expiresAt":2000,"scopes":["user:inference","user:profile"]"#), nowMs: 1000).token, tok)
         let expired = ClaudeCodeLogin.parse(login(#","expiresAt":1000"#), nowMs: 1000)
         XCTAssertNil(expired.token, "expired: Claude Code renews it, not us")
         XCTAssertTrue(expired.expired, "so automatic readings keep trying")
@@ -66,7 +68,9 @@ final class ClaudeWebTests: XCTestCase {
         let r = app.claudeWeb
         var calls = 0
         var answer = OAuthResult(body: nil, error: "Anthropic asked to wait; trying again later", retryAfter: 0)
-        r.fetchOAuth = { calls += 1; return answer }
+        r.fetchOAuth = {
+            calls += 1; return answer
+        }
         let t0 = Date()
         r.refreshOAuth(now: t0)
         try await Task.sleep(nanoseconds: 100_000_000)
@@ -92,14 +96,16 @@ final class ClaudeWebTests: XCTestCase {
         var key = [UInt8](repeating: 0, count: kCCKeySizeAES128)
         let salt = Array("saltysalt".utf8)
         _ = password.withCString {
-            CCKeyDerivationPBKDF(CCPBKDFAlgorithm(kCCPBKDF2), $0, strlen($0), salt, salt.count,
-                                 CCPseudoRandomAlgorithm(kCCPRFHmacAlgSHA1), 1003, &key, key.count)
+            CCKeyDerivationPBKDF(
+                CCPBKDFAlgorithm(kCCPBKDF2), $0, strlen($0), salt, salt.count,
+                CCPseudoRandomAlgorithm(kCCPRFHmacAlgSHA1), 1003, &key, key.count)
         }
         let iv = [UInt8](repeating: 0x20, count: 16)
         var out = [UInt8](repeating: 0, count: plain.count + 16)
         var moved = 0
-        _ = CCCrypt(CCOperation(kCCEncrypt), CCAlgorithm(kCCAlgorithmAES), CCOptions(kCCOptionPKCS7Padding),
-                    key, key.count, iv, plain, plain.count, &out, out.count, &moved)
+        _ = CCCrypt(
+            CCOperation(kCCEncrypt), CCAlgorithm(kCCAlgorithmAES), CCOptions(kCCOptionPKCS7Padding),
+            key, key.count, iv, plain, plain.count, &out, out.count, &moved)
         return Data("v10".utf8) + Data(out.prefix(moved))
     }
 
@@ -145,7 +151,9 @@ final class ClaudeWebTests: XCTestCase {
         XCTAssertEqual(reads, 2)
 
         var logins = 0
-        r.fetchOAuth = { logins += 1; return OAuthResult(body: nil, error: "denied", noLogin: true) }
+        r.fetchOAuth = {
+            logins += 1; return OAuthResult(body: nil, error: "denied", noLogin: true)
+        }
         let t0 = Date()
         r.refreshOAuth(now: t0)
         try await Task.sleep(nanoseconds: 100_000_000)

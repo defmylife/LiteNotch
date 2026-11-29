@@ -2527,9 +2527,11 @@ impl Core {
         let agent = self.gauge_agent()?;
         let snap = self.usage.snapshot(now);
         let gauge = |mins: u32, used: f32, resets: Option<u64>| LimitGauge {
-            label: if mins.is_multiple_of(1440) {
+            // Whole days or hours, written without `is_multiple_of` (newer
+            // than the oldest supported Rust) or `%` (Clippy asks for it).
+            label: if mins / 1440 * 1440 == mins {
                 format!("{}d", mins / 1440)
-            } else if mins.is_multiple_of(60) {
+            } else if mins / 60 * 60 == mins {
                 format!("{}h", mins / 60)
             } else {
                 format!("{mins}m")

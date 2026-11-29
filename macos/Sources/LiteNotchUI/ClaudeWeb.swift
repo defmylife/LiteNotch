@@ -54,9 +54,9 @@ public enum ClaudeWeb {
         r.setValue("sessionKey=\(key)", forHTTPHeaderField: "Cookie")
         r.setValue("application/json", forHTTPHeaderField: "Accept")
         guard let (data, response) = try? await session.data(for: r),
-              let http = response as? HTTPURLResponse,
-              http.url?.host == host, http.url?.scheme == "https",
-              data.count <= maxBody
+            let http = response as? HTTPURLResponse,
+            http.url?.host == host, http.url?.scheme == "https",
+            data.count <= maxBody
         else { return nil }
         return (http.statusCode, data)
     }
@@ -66,7 +66,8 @@ public enum ClaudeWeb {
     /// uses), when known.
     public static func fetch(key: String, org: String? = nil) async -> (body: String?, error: String?) {
         if let org, let (s, body) = await get("/api/organizations/\(org)/usage", key: key), s == 200,
-           let text = String(data: body, encoding: .utf8), text.contains("five_hour") || text.contains("limits") {
+            let text = String(data: body, encoding: .utf8), text.contains("five_hour") || text.contains("limits")
+        {
             return (text, nil)
         }
         guard let (status, data) = await get("/api/organizations", key: key) else {
@@ -78,7 +79,8 @@ public enum ClaudeWeb {
         // subscription is the one whose usage answer has the windows.
         for org in orgIds(data).prefix(4) {
             if let (s, body) = await get("/api/organizations/\(org)/usage", key: key), s == 200,
-               let text = String(data: body, encoding: .utf8), text.contains("five_hour") {
+                let text = String(data: body, encoding: .utf8), text.contains("five_hour")
+            {
                 return (text, nil)
             }
         }
@@ -118,8 +120,8 @@ public enum ClaudeCodeLogin {
     /// The access token in Claude Code's saved login, or why there is none.
     static func parse(_ data: Data, nowMs: Int) -> (token: String?, error: String?, expired: Bool) {
         guard let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let login = obj["claudeAiOauth"] as? [String: Any],
-              let token = login["accessToken"] as? String
+            let login = obj["claudeAiOauth"] as? [String: Any],
+            let token = login["accessToken"] as? String
         else { return (nil, "Claude Code\u{2019}s login is not in a known form", false) }
         if let expires = (login["expiresAt"] as? NSNumber)?.int64Value, expires <= Int64(nowMs) {
             return (nil, "Claude Code\u{2019}s login expired; it renews on its next request", true)
@@ -169,7 +171,7 @@ public enum ClaudeCodeLogin {
         r.setValue("oauth-2025-04-20", forHTTPHeaderField: "anthropic-beta")
         r.setValue("application/json", forHTTPHeaderField: "Accept")
         guard let (data, response) = try? await ClaudeWeb.session.data(for: r),
-              let http = response as? HTTPURLResponse, http.url?.host == host
+            let http = response as? HTTPURLResponse, http.url?.host == host
         else { return OAuthResult(body: nil, error: "Could not reach Anthropic") }
         switch http.statusCode {
         case 200 where data.count <= ClaudeWeb.maxBody:

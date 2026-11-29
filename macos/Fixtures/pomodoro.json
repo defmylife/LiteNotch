@@ -473,7 +473,8 @@
       "gauge_style": "ring",
       "web_accounts": [],
       "web_active": null,
-      "oauth_usage": false
+      "oauth_usage": false,
+      "codex_usage": false
     },
     "analytics": {
       "enabled": true,

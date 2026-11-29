@@ -48,9 +48,10 @@ struct UsageGauge: View {
                 }
             }
             .frame(width: 12, height: 12)
+            // Quieter than the ring: the ring leads, the figure is detail.
             Text(verbatim: "\(Int(gauge.usedPct.rounded()))%")
-                .font(.system(size: 12, weight: .semibold).monospacedDigit())
-                .foregroundStyle(NT.text1)
+                .font(.system(size: 10.5, weight: .medium).monospacedDigit())
+                .foregroundStyle(NT.text2)
                 .lineLimit(1)
                 .fixedSize()
         }

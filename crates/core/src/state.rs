@@ -2466,8 +2466,9 @@ impl Core {
         if CLAUDE_APPS.contains(&front) {
             return Some(Agent::Claude);
         }
+        let codex = self.settings.agent.codex_usage;
         if CODEX_APPS.contains(&front) {
-            return Some(Agent::Codex);
+            return codex.then_some(Agent::Codex);
         }
         let session = self
             .agents
@@ -2480,7 +2481,7 @@ impl Core {
             return TERMINAL_APPS.contains(&front).then_some(Agent::Claude);
         };
         match session.id.split_once(':').map(|(p, _)| p) {
-            Some("codex") => Some(Agent::Codex),
+            Some("codex") => codex.then_some(Agent::Codex),
             Some(_) => None,
             None => Some(Agent::Claude),
         }
@@ -5860,6 +5861,7 @@ mod tests {
     fn a_terminal_shows_the_agent_of_its_latest_session() {
         use crate::usage::{AgentLimits, LimitWindow};
         let mut c = core();
+        set(&mut c, |s| s.agent.codex_usage = true);
         claude_limits(&mut c);
         let window = |pct: f32, mins: u32, resets: u64| LimitWindow {
             used_pct: pct,
@@ -6047,5 +6049,14 @@ mod tests {
         web_accounts(&mut c, &[]);
         web_accounts(&mut c, &[("home", "Home")]);
         assert_eq!(c.view(T0).usage.web[0].updated_ms, 0);
+    }
+
+    #[test]
+    fn codex_shows_only_once_added_as_an_account() {
+        let mut c = core();
+        front(&mut c, "com.openai.codex");
+        assert_eq!(c.gauge_agent(), None);
+        set(&mut c, |s| s.agent.codex_usage = true);
+        assert_eq!(c.gauge_agent(), Some(Agent::Codex));
     }
 }

@@ -227,6 +227,9 @@ pub struct AgentConfig {
     /// endpoint with Claude Code's saved login (read by the shell, never
     /// renewed) when the status line has none or old ones. Off by default.
     pub oauth_usage: bool,
+    /// Codex is one of the user's accounts (Settings › Usage): its limits
+    /// show in the notch while it is in front. Off by default.
+    pub codex_usage: bool,
 }
 
 /// A Claude.ai account the user added (Settings › Agents).
@@ -271,6 +274,7 @@ impl Default for AgentConfig {
             web_accounts: Vec::new(),
             web_active: None,
             oauth_usage: false,
+            codex_usage: false,
         }
     }
 }

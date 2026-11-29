@@ -12,6 +12,7 @@ extension SettingsSection {
         case .calendar: return "Calendar"
         case .clipboard: return "Clipboard"
         case .agents: return "Agents"
+        case .usage: return "Usage"
         case .keepAwake: return "Keep awake"
         case .privacy: return "Privacy"
         }
@@ -28,6 +29,7 @@ extension SettingsSection {
         case .calendar: return "calendar"
         case .clipboard: return "doc.on.clipboard"
         case .agents: return "terminal"
+        case .usage: return "gauge.medium"
         case .keepAwake: return "cup.and.heat.waves"
         case .privacy: return "hand.raised"
         }
@@ -149,6 +151,7 @@ struct SettingsTab: View {
         case .calendar: calendar
         case .clipboard: clipboard
         case .agents: agents
+        case .usage: usage
         case .keepAwake: keepAwake
         case .privacy: privacy
         }
@@ -642,43 +645,24 @@ struct SettingsTab: View {
         stepper(
             "Wait for my answer", $draft.agent.approvalTimeoutSecs, SettingsLimits.approvalSecs, step: 15, unit: "s",
             caption: "Then the agent asks in its terminal instead.")
-        let limits = vm.agents.statuslineInstalled ?? false
-        row(
-            "Claude Code usage limits",
-            caption: limits
-                ? "Shown in Agents \u{203A} Usage. Codex\u{2019}s show on their own."
-                : "Adds LiteNotch to Claude Code\u{2019}s status line; yours is kept."
-        ) {
-            if limits {
-                TextPill(title: "Stop showing", tint: NT.text2, height: 22) { send(.statuslineUninstall) }
-                    .help("Gives Claude Code its previous status line back")
-            } else {
-                TextPill(title: "Show", tint: NT.text1, height: 22) { send(.statuslineInstall) }
-                    .help("Makes LiteNotch Claude Code\u{2019}s status line, keeping the one you have")
-            }
-        }
-        toggle(
-            "Usage gauges in the notch", $draft.agent.usageGauges,
-            caption: "While Claude or Codex is in front, the closed notch shows its 5-hour and weekly limits.")
-        row("Gauge", caption: "The white line shows how far the window is toward its reset.") {
+    }
+
+    /// Usage limits: the user's AI accounts, how the notch shows them, and
+    /// the alert.
+    @ViewBuilder private var usage: some View {
+        UsageAccounts(agent: $draft.agent, vm: vm, model: model)
+        Hairline().padding(.vertical, 2)
+        row("Show in notch", caption: "While one of these apps is in front.") {
             SegmentedPill(
-                options: [(GaugeStyle.ring, "Ring"), (GaugeStyle.bar, "Bar")],
+                options: [(UsageNotchChoice.off, "Off"), (.ring, "Ring"), (.bar, "Bar")],
                 selection: Binding(
-                    get: { draft.agent.gaugeStyle == .bar ? .bar : .ring },
-                    set: { draft.agent.gaugeStyle = $0 }),
-                label: "Gauge style", height: 22)
+                    get: { UsageNotchChoice(draft.agent) },
+                    set: { $0.apply(to: &draft.agent) }),
+                label: "Show in notch", height: 22)
         }
         toggle(
-            "Limits from Claude Code\u{2019}s login", $draft.agent.oauthUsage,
-            caption: ClaudeWebText.oauthCaption(vm.usage.oauth))
-        .onChange(of: draft.agent.oauthUsage) { _, on in
-            // After the settings reach the core, or it ignores the answer.
-            if on { DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { model.refreshClaudeCodeLogin() } }
-        }
-        ClaudeWebSettings(agent: $draft.agent, usage: vm.usage.web, model: model)
-        toggle(
-            "Usage alerts", $draft.general.usageAlerts,
-            caption: "A notification when a Claude Code usage limit is close.")
+            "Alert near the limit", $draft.general.usageAlerts,
+            caption: "A notification when a limit is close.")
     }
 
     private func connectPill(

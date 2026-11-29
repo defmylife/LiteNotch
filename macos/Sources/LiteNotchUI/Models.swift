@@ -393,10 +393,12 @@ public struct AgentConfig: Codable, Equatable {
     public var webActive: String? = nil
     /// Read the terminal account's limits with Claude Code's saved login.
     public var oauthUsage: Bool = false
+    /// Codex is one of the user's accounts: its limits show in the notch.
+    public var codexUsage: Bool = false
 
     enum CodingKeys: String, CodingKey {
         case enabled, approvalTimeoutSecs, sessionTtlSecs, sessionKeepSecs, autoAllowTools, usageGauges, gaugeStyle
-        case webAccounts, webActive, oauthUsage
+        case webAccounts, webActive, oauthUsage, codexUsage
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -411,6 +413,7 @@ public struct AgentConfig: Codable, Equatable {
         try c.encode(webAccounts, forKey: .webAccounts)
         try c.encode(webActive, forKey: .webActive)
         try c.encode(oauthUsage, forKey: .oauthUsage)
+        try c.encode(codexUsage, forKey: .codexUsage)
     }
 
     public init(from decoder: Decoder) throws {
@@ -425,6 +428,7 @@ public struct AgentConfig: Codable, Equatable {
         webAccounts = (try? c.decodeIfPresent([WebAccount].self, forKey: .webAccounts)) ?? []
         webActive = try? c.decodeIfPresent(String.self, forKey: .webActive)
         oauthUsage = (try? c.decodeIfPresent(Bool.self, forKey: .oauthUsage)) ?? false
+        codexUsage = (try? c.decodeIfPresent(Bool.self, forKey: .codexUsage)) ?? false
     }
 }
 

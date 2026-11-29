@@ -191,7 +191,10 @@ struct AgentList: View {
                         ForEach(Array(reading.gauges.enumerated()), id: \.offset) { _, g in
                             HStack(spacing: 5) {
                                 Text(verbatim: g.windowMins >= 1440 ? "wk" : g.label).nfont(.caption).foregroundStyle(NT.text3)
-                                ProgressBar(value: g.usedPct / 100, tint: UsageText.limitTint(g.usedPct)).frame(width: 40)
+                                ProgressBar(
+                                    value: g.usedPct / 100, tint: UsageText.limitTint(g.usedPct),
+                                    marker: UsageGauge.elapsed(g, nowMs: Int(Date().timeIntervalSince1970 * 1000))
+                                ).frame(width: 40)
                                 Text(verbatim: Format.percent(g.usedPct)).nfont(.caption).monospacedDigit()
                                     .foregroundStyle(NT.text2).frame(width: 30, alignment: .trailing)
                             }

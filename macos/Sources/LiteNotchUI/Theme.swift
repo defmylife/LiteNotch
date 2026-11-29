@@ -855,6 +855,9 @@ struct ProgressBar: View {
     var value: Double
     var tint: Color = NT.text1
     var height: CGFloat = 4
+    /// A thin upright line at this share of the width (0 to 1), such as how
+    /// far a usage window is toward its reset; none when nil.
+    var marker: Double? = nil
 
     var body: some View {
         GeometryReader { g in
@@ -863,6 +866,11 @@ struct ProgressBar: View {
                 Capsule().fill(tint)
                     .frame(width: max(height, g.size.width * min(max(value, 0), 1)))
                     .opacity(value > 0 ? 1 : 0)
+                if let marker {
+                    Capsule().fill(NT.text1)
+                        .frame(width: 2, height: height)
+                        .offset(x: min(max(g.size.width * marker - 1, 0), g.size.width - 2))
+                }
             }
         }
         .frame(height: height)

@@ -23,8 +23,12 @@ struct UsageGauge: View {
     /// How far through its window the gauge is, 0 to 1; nil when the reset
     /// time is unknown or already passed.
     static func elapsed(_ g: LimitGauge, nowMs: Int) -> Double? {
-        guard let reset = g.resetsAtMs, g.windowMins > 0, reset > nowMs else { return nil }
-        let window = Double(g.windowMins) * 60_000
+        elapsed(resetsAtMs: g.resetsAtMs, windowMins: g.windowMins, nowMs: nowMs)
+    }
+
+    static func elapsed(resetsAtMs: Int?, windowMins: Int, nowMs: Int) -> Double? {
+        guard let reset = resetsAtMs, windowMins > 0, reset > nowMs else { return nil }
+        let window = Double(windowMins) * 60_000
         return min(max(1 - Double(reset - nowMs) / window, 0), 1)
     }
 

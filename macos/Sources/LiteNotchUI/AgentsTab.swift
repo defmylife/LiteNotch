@@ -197,10 +197,10 @@ struct UsagePane: View {
                     VStack(alignment: .leading, spacing: 7) {
                         SectionLabel(text: "Claude Code")
                         if let w = usage.fiveHour {
-                            windowRow("5-hour", w.usedPct, w.resetsAtMs, now)
+                            windowRow("5-hour", w.usedPct, w.resetsAtMs, 300, now)
                         }
                         if let w = usage.sevenDay {
-                            windowRow("7-day", w.usedPct, w.resetsAtMs, now)
+                            windowRow("7-day", w.usedPct, w.resetsAtMs, 10_080, now)
                         }
                         if !hasClaudeLimits {
                             Text(verbatim: statusline == true ? UsageText.waiting : UsageText.offer)
@@ -211,8 +211,8 @@ struct UsagePane: View {
                     if let app = usage.web.first(where: { $0.id == ClaudeAppSignIn.accountId }) {
                         VStack(alignment: .leading, spacing: 7) {
                             SectionLabel(text: "Claude Desktop")
-                            if let w = app.fiveHour { windowRow("5-hour", w.usedPct, w.resetsAtMs, now) }
-                            if let w = app.sevenDay { windowRow("7-day", w.usedPct, w.resetsAtMs, now) }
+                            if let w = app.fiveHour { windowRow("5-hour", w.usedPct, w.resetsAtMs, 300, now) }
+                            if let w = app.sevenDay { windowRow("7-day", w.usedPct, w.resetsAtMs, 10_080, now) }
                             if app.fiveHour == nil && app.sevenDay == nil {
                                 Text(verbatim: app.error ?? "Read when you come to Claude Desktop.")
                                     .nfont(.caption).foregroundStyle(app.error != nil ? NT.deny : NT.text3)
@@ -232,7 +232,7 @@ struct UsagePane: View {
                                     .fixedSize(horizontal: false, vertical: true)
                             } else {
                                 ForEach(Array(windows.enumerated()), id: \.offset) { _, w in
-                                    windowRow(Format.windowName(minutes: w.windowMins), w.usedPct, w.resetsAtMs, now)
+                                    windowRow(Format.windowName(minutes: w.windowMins), w.usedPct, w.resetsAtMs, w.windowMins, now)
                                 }
                             }
                         }
@@ -254,7 +254,7 @@ struct UsagePane: View {
 
     /// One line (name, reset, share) over a thin bar. A window whose reset
     /// time has passed shows as reset: its share is from before.
-    private func windowRow(_ title: String, _ pct: Double, _ resetsAt: Int?, _ now: Int) -> some View {
+    private func windowRow(_ title: String, _ pct: Double, _ resetsAt: Int?, _ windowMins: Int, _ now: Int) -> some View {
         let reset = resetsAt.map { $0 <= now } ?? false
         return VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 6) {
@@ -267,7 +267,10 @@ struct UsagePane: View {
                 Text(verbatim: reset ? "\u{2013}" : Format.percent(pct)).nfont(.emphasis).monospacedDigit()
                     .foregroundStyle(NT.text1)
             }
-            ProgressBar(value: reset ? 0 : pct / 100, tint: tint(pct))
+            // The line: how far the window is toward its reset.
+            ProgressBar(
+                value: reset ? 0 : pct / 100, tint: tint(pct),
+                marker: UsageGauge.elapsed(resetsAtMs: resetsAt, windowMins: windowMins, nowMs: now))
         }
         .accessibilityElement(children: .combine)
     }

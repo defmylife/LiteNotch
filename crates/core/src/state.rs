@@ -5677,7 +5677,11 @@ mod tests {
         );
     }
 
+    /// The app in front, with the gauges turned on (off by default).
     fn front(c: &mut Core, app: &str) {
+        if !c.settings().agent.usage_gauges {
+            set(c, |s| s.agent.usage_gauges = true);
+        }
         cmd(
             c,
             Command::FrontApp {
@@ -6061,5 +6065,20 @@ mod tests {
         assert_eq!(c.gauge_agent(), None);
         set(&mut c, |s| s.agent.codex_usage = true);
         assert_eq!(c.gauge_agent(), Some(Agent::Codex));
+    }
+
+    #[test]
+    fn gauges_are_off_until_turned_on() {
+        let mut c = core();
+        claude_limits(&mut c);
+        cmd(
+            &mut c,
+            Command::FrontApp {
+                bundle_id: Some("com.apple.Terminal".into()),
+            },
+            T0,
+        );
+        assert_eq!(c.gauge_agent(), None, "upgrading users see no change");
+        assert_eq!(c.view(T0).compact.kind, ActivityKind::Idle);
     }
 }

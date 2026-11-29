@@ -50,7 +50,9 @@ final class ClaudeWebTests: XCTestCase {
         let tok = "sk-ant-oat01-" + String(repeating: "x", count: 30)
         func login(_ fields: String) -> Data { Data(#"{"claudeAiOauth":{"accessToken":"\#(tok)"\#(fields)}}"#.utf8) }
         XCTAssertEqual(ClaudeCodeLogin.parse(login(#","expiresAt":2000,"scopes":["user:inference","user:profile"]"#), nowMs: 1000).token, tok)
-        XCTAssertNil(ClaudeCodeLogin.parse(login(#","expiresAt":1000"#), nowMs: 1000).token, "expired: Claude Code renews it, not us")
+        let expired = ClaudeCodeLogin.parse(login(#","expiresAt":1000"#), nowMs: 1000)
+        XCTAssertNil(expired.token, "expired: Claude Code renews it, not us")
+        XCTAssertTrue(expired.expired, "so automatic readings keep trying")
         XCTAssertNil(ClaudeCodeLogin.parse(login(#","scopes":["user:inference"]"#), nowMs: 0).token, "a setup token cannot read usage")
         XCTAssertNil(ClaudeCodeLogin.parse(Data("{}".utf8), nowMs: 0).token)
         let odd = Data(#"{"claudeAiOauth":{"accessToken":"\#(tok)\r\nX: y"}}"#.utf8)
@@ -63,7 +65,7 @@ final class ClaudeWebTests: XCTestCase {
         let app = AppModel(bridge: bridge)
         let r = app.claudeWeb
         var calls = 0
-        var answer: (body: String?, error: String?, retryAfter: TimeInterval?) = (nil, "Anthropic asked to wait; trying again later", 0)
+        var answer = OAuthResult(body: nil, error: "Anthropic asked to wait; trying again later", retryAfter: 0)
         r.fetchOAuth = { calls += 1; return answer }
         let t0 = Date()
         r.refreshOAuth(now: t0)
@@ -73,7 +75,7 @@ final class ClaudeWebTests: XCTestCase {
         r.refreshOAuth(force: true, now: t0.addingTimeInterval(200))
         try await Task.sleep(nanoseconds: 100_000_000)
         XCTAssertEqual(calls, 1)
-        answer = (#"{"five_hour":{"utilization":3}}"#, nil, nil)
+        answer = OAuthResult(body: #"{"five_hour":{"utilization":3}}"#, error: nil)
         r.refreshOAuth(now: t0.addingTimeInterval(301))
         try await Task.sleep(nanoseconds: 100_000_000)
         XCTAssertEqual(calls, 2)
@@ -121,5 +123,37 @@ final class ClaudeWebTests: XCTestCase {
             newRequest: URLRequest(url: try XCTUnwrap(URL(string: "https://elsewhere.example/steal"))),
             completionHandler: { followed = $0 })
         XCTAssertNil(followed)
+    }
+
+    @MainActor
+    func testADeniedKeychainIsNotAskedAgainUntilTheUserAsks() async throws {
+        let bridge = MockBridge()
+        let app = AppModel(bridge: bridge)
+        let r = app.claudeWeb
+        var reads = 0
+        r.loadKey = { _ -> (key: String?, org: String?, error: String?) in
+            reads += 1
+            return (nil, nil, "LiteNotch was not allowed to read Claude Desktop\u{2019}s sign-in")
+        }
+        r.refresh(["claude-app"])
+        try await Task.sleep(nanoseconds: 100_000_000)
+        r.refresh(["claude-app"])  // a later coming-forward: skipped, no new macOS question
+        try await Task.sleep(nanoseconds: 100_000_000)
+        XCTAssertEqual(reads, 1)
+        r.refresh(["claude-app"], force: true)  // Connect or Refresh
+        try await Task.sleep(nanoseconds: 100_000_000)
+        XCTAssertEqual(reads, 2)
+
+        var logins = 0
+        r.fetchOAuth = { logins += 1; return OAuthResult(body: nil, error: "denied", noLogin: true) }
+        let t0 = Date()
+        r.refreshOAuth(now: t0)
+        try await Task.sleep(nanoseconds: 100_000_000)
+        r.refreshOAuth(now: t0.addingTimeInterval(600))
+        try await Task.sleep(nanoseconds: 100_000_000)
+        XCTAssertEqual(logins, 1, "paused after a Deny")
+        r.refreshOAuth(force: true, now: t0.addingTimeInterval(601))
+        try await Task.sleep(nanoseconds: 100_000_000)
+        XCTAssertEqual(logins, 2)
     }
 }

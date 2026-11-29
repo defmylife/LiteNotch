@@ -213,7 +213,7 @@ pub struct AgentConfig {
     /// Tool names allowed without asking.
     pub auto_allow_tools: Vec<String>,
     /// While Claude or Codex is in front, the closed notch shows its 5-hour
-    /// and weekly limits as two gauges.
+    /// and weekly limits as two gauges. Off by default.
     pub usage_gauges: bool,
     /// How each gauge is drawn.
     pub gauge_style: GaugeStyle,
@@ -269,7 +269,9 @@ impl Default for AgentConfig {
             session_ttl_secs: 1800,
             session_keep_secs: 12 * 3600,
             auto_allow_tools: Vec::new(),
-            usage_gauges: true,
+            // Off for everyone coming from a version without them: in a
+            // terminal they would take the closed notch from a running timer.
+            usage_gauges: false,
             gauge_style: GaugeStyle::Ring,
             web_accounts: Vec::new(),
             web_active: None,

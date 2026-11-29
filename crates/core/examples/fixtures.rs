@@ -374,6 +374,14 @@ fn main() {
 
     // The Claude desktop app in front with limits reported: two gauges.
     let mut c = Core::default();
+    let mut settings = c.settings().clone();
+    settings.agent.usage_gauges = true;
+    c.apply(
+        Input::Command(Command::SetSettings {
+            settings: Box::new(settings),
+        }),
+        T0,
+    );
     c.apply(
         Input::Statusline(
             json!({"litenotch_source":"desktop","rate_limits":{
@@ -392,6 +400,7 @@ fn main() {
     let mut bar = Core::default();
     let mut settings = bar.settings().clone();
     settings.agent.gauge_style = litenotch_core::agent::GaugeStyle::Bar;
+    settings.agent.usage_gauges = true;
     bar.apply(
         Input::Command(Command::SetSettings {
             settings: Box::new(settings),

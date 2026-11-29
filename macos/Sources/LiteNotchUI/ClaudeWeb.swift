@@ -116,97 +116,81 @@ public enum ClaudeCodeLogin {
     static let service = "Claude Code-credentials"
 
     /// The access token in Claude Code's saved login, or why there is none.
-    static func parse(_ data: Data, nowMs: Int) -> (token: String?, error: String?) {
+    static func parse(_ data: Data, nowMs: Int) -> (token: String?, error: String?, expired: Bool) {
         guard let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let login = obj["claudeAiOauth"] as? [String: Any],
               let token = login["accessToken"] as? String
-        else { return (nil, "Claude Code\u{2019}s login is not in a known form") }
+        else { return (nil, "Claude Code\u{2019}s login is not in a known form", false) }
         if let expires = (login["expiresAt"] as? NSNumber)?.int64Value, expires <= Int64(nowMs) {
-            return (nil, "Claude Code\u{2019}s login expired; it renews on its next request")
+            return (nil, "Claude Code\u{2019}s login expired; it renews on its next request", true)
         }
         if let scopes = login["scopes"] as? [String], !scopes.contains("user:profile") {
-            return (nil, "This Claude Code login cannot read usage")
+            return (nil, "This Claude Code login cannot read usage", false)
         }
         let plain = token.unicodeScalars.allSatisfy {
             $0.isASCII && (CharacterSet.alphanumerics.contains($0) || $0 == "-" || $0 == "_" || $0 == ".")
         }
-        guard plain, (20...4096).contains(token.count) else { return (nil, "Claude Code\u{2019}s login is not in a known form") }
-        return (token, nil)
+        guard plain, (20...4096).contains(token.count) else {
+            return (nil, "Claude Code\u{2019}s login is not in a known form", false)
+        }
+        return (token, nil, false)
     }
 
-    static func readToken() -> (token: String?, error: String?) {
+    static func readToken() -> (token: String?, error: String?, expired: Bool) {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/usr/bin/security")
         p.arguments = ["find-generic-password", "-s", service, "-w"]
         let out = Pipe()
         p.standardOutput = out
         p.standardError = FileHandle.nullDevice
-        do { try p.run() } catch { return (nil, "Could not read Claude Code\u{2019}s login") }
+        do { try p.run() } catch { return (nil, "Could not read Claude Code\u{2019}s login", false) }
         let data = out.fileHandleForReading.readDataToEndOfFile()
         p.waitUntilExit()
-        guard p.terminationStatus == 0 else { return (nil, "Claude Code\u{2019}s login is not in the Keychain") }
+        // Also what a Deny gives. macOS does not remember a Deny for the
+        // `security` tool, so the caller stops asking (`noLogin`).
+        guard p.terminationStatus == 0 else {
+            return (nil, "LiteNotch was not allowed to read Claude Code\u{2019}s login", false)
+        }
         return parse(data, nowMs: Int(Date().timeIntervalSince1970 * 1000))
     }
 
     /// The usage answer's body, or why there is none; `retryAfter` when
-    /// asked to wait (429).
-    public static func fetch() async -> (body: String?, error: String?, retryAfter: TimeInterval?) {
+    /// asked to wait (429); `noLogin` when the login could not be read from
+    /// the Keychain (denied, missing, unknown form), so that automatic
+    /// readings stop asking macOS again.
+    public static func fetch() async -> OAuthResult {
         let read = await Task.detached { readToken() }.value
-        guard let token = read.token else { return (nil, read.error, nil) }
-        guard let url = URL(string: "https://\(host)/api/oauth/usage") else { return (nil, "Bad address", nil) }
+        guard let token = read.token else {
+            return OAuthResult(body: nil, error: read.error, retryAfter: nil, noLogin: !read.expired)
+        }
+        guard let url = URL(string: "https://\(host)/api/oauth/usage") else { return OAuthResult(body: nil, error: "Bad address") }
         var r = URLRequest(url: url)
         r.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         r.setValue("oauth-2025-04-20", forHTTPHeaderField: "anthropic-beta")
         r.setValue("application/json", forHTTPHeaderField: "Accept")
         guard let (data, response) = try? await ClaudeWeb.session.data(for: r),
               let http = response as? HTTPURLResponse, http.url?.host == host
-        else { return (nil, "Could not reach Anthropic", nil) }
+        else { return OAuthResult(body: nil, error: "Could not reach Anthropic") }
         switch http.statusCode {
         case 200 where data.count <= ClaudeWeb.maxBody:
-            return (String(data: data, encoding: .utf8), nil, nil)
+            return OAuthResult(body: String(data: data, encoding: .utf8), error: nil)
         case 429:
             let wait = Double(http.value(forHTTPHeaderField: "Retry-After") ?? "") ?? 0
-            return (nil, "Anthropic asked to wait; trying again later", wait)
+            return OAuthResult(body: nil, error: "Anthropic asked to wait; trying again later", retryAfter: wait)
         case 401, 403:
-            return (nil, "Claude Code\u{2019}s login was not accepted", nil)
+            return OAuthResult(body: nil, error: "Claude Code\u{2019}s login was not accepted")
         default:
-            return (nil, "Anthropic answered \(http.statusCode)", nil)
+            return OAuthResult(body: nil, error: "Anthropic answered \(http.statusCode)")
         }
     }
 }
 
-/// One Keychain item per account (service `dev.litenotch.claude-web`).
-/// An ad-hoc signed build is a new app to the Keychain after each rebuild,
-/// so macOS may ask once more whether LiteNotch may read the key.
-public enum ClaudeWebKeychain {
-    static let service = "dev.litenotch.claude-web"
-
-    private static func query(_ account: String) -> [CFString: Any] {
-        [kSecClass: kSecClassGenericPassword, kSecAttrService: service, kSecAttrAccount: account]
-    }
-
-    @discardableResult
-    public static func save(_ key: String, account: String) -> Bool {
-        delete(account: account)
-        var q = query(account)
-        q[kSecValueData] = Data(key.utf8)
-        q[kSecAttrAccessible] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-        q[kSecAttrLabel] = "LiteNotch Claude.ai session key"
-        return SecItemAdd(q as CFDictionary, nil) == errSecSuccess
-    }
-
-    public static func load(account: String) -> String? {
-        var q = query(account)
-        q[kSecReturnData] = true
-        q[kSecMatchLimit] = kSecMatchLimitOne
-        var out: CFTypeRef?
-        guard SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess, let data = out as? Data else { return nil }
-        return String(data: data, encoding: .utf8)
-    }
-
-    public static func delete(account: String) {
-        SecItemDelete(query(account) as CFDictionary)
-    }
+/// One reading of Claude Code's usage (`ClaudeCodeLogin.fetch`).
+public struct OAuthResult {
+    public var body: String?
+    public var error: String?
+    public var retryAfter: TimeInterval? = nil
+    public var noLogin = false
 }
 
 /// Reads accounts when asked, at most once a minute each unless forced.
@@ -214,13 +198,18 @@ public final class ClaudeWebRefresher {
     private weak var model: AppModel?
     private var last: [String: Date] = [:]
     private var running: Set<String> = []
+    /// Accounts whose sign-in could not be read (a Deny, or not signed in):
+    /// automatic readings skip them, since macOS would ask again every time
+    /// and does not remember a Deny for `security`. A forced reading
+    /// (Connect, Refresh) tries again.
+    private var paused: Set<String> = []
     /// Swapped in tests.
     var fetch: (String, String?) async -> (body: String?, error: String?) = ClaudeWeb.fetch(key:org:)
     /// The session key (and organization) for an account: Claude Desktop's
-    /// own sign-in, read fresh each time, or a pasted key from the Keychain.
+    /// own sign-in, read fresh each time. Only that account can be added.
     var loadKey: (String) -> (key: String?, org: String?, error: String?) = { id in
         if id == ClaudeAppSignIn.accountId { return ClaudeAppSignIn.read() }
-        return ClaudeWebKeychain.load(account: id).map { ($0, nil, nil) } ?? (nil, nil, "No session key saved")
+        return (nil, nil, "Only Claude Desktop\u{2019}s sign-in can be read")
     }
 
     init(model: AppModel) { self.model = model }
@@ -228,6 +217,7 @@ public final class ClaudeWebRefresher {
     /// Main thread.
     public func refresh(_ ids: [String], force: Bool = false) {
         for id in ids where !running.contains(id) {
+            if force { paused.remove(id) } else if paused.contains(id) { continue }
             if !force, let t = last[id], Date().timeIntervalSince(t) < 60 { continue }
             running.insert(id)
             last[id] = Date()
@@ -236,6 +226,7 @@ public final class ClaudeWebRefresher {
                 let login = await Task.detached { loadKey(id) }.value
                 guard let key = login.key else {
                     self?.running.remove(id)
+                    self?.paused.insert(id)
                     self?.model?.send(.claudeWebUsage(account: id, body: nil, error: login.error ?? "No session key saved"))
                     return
                 }
@@ -252,14 +243,18 @@ public final class ClaudeWebRefresher {
     private var oauthBlockedUntil: Date?
     private var oauthBackoff: TimeInterval = 300
     private var oauthRunning = false
+    /// Claude Code's login could not be read: automatic readings stop until
+    /// a forced one (Connect, Show limits), as for `paused` above.
+    private var oauthPaused = false
     /// Swapped in tests.
-    var fetchOAuth: () async -> (body: String?, error: String?, retryAfter: TimeInterval?) = ClaudeCodeLogin.fetch
+    var fetchOAuth: () async -> OAuthResult = ClaudeCodeLogin.fetch
 
     /// At most once every 3 minutes; after a 429 not before the wait is
     /// over (at least 5 minutes, doubling to 30), even when forced. The
     /// backoff is unit-tested only: no real 429 has been seen yet.
     public func refreshOAuth(force: Bool = false, now: Date = Date()) {
         guard !oauthRunning else { return }
+        if force { oauthPaused = false } else if oauthPaused { return }
         if let until = oauthBlockedUntil, now < until { return }
         if !force, let t = oauthLast, now.timeIntervalSince(t) < 180 { return }
         oauthRunning = true
@@ -268,6 +263,7 @@ public final class ClaudeWebRefresher {
             let r = await fetchOAuth()
             guard let self else { return }
             self.oauthRunning = false
+            if r.noLogin { self.oauthPaused = true }
             if let wait = r.retryAfter {
                 self.oauthBlockedUntil = now.addingTimeInterval(max(wait, self.oauthBackoff))
                 self.oauthBackoff = min(self.oauthBackoff * 2, 1800)

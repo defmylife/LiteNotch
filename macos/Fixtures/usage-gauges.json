@@ -201,7 +201,12 @@
   "day": null,
   "body": null,
   "colors": [],
-  "analytics": [],
+  "analytics": [
+    {
+      "feature": "settings_change",
+      "count": 1
+    }
+  ],
   "update": {
     "current": "0.2.8-beta",
     "status": "idle",

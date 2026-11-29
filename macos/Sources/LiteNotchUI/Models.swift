@@ -385,7 +385,7 @@ public struct AgentConfig: Codable, Equatable {
     public var autoAllowTools: [String]
     /// Two gauges (5 hours, a week) in the closed notch while Claude or
     /// Codex is in front.
-    public var usageGauges: Bool = true
+    public var usageGauges: Bool = false
     public var gaugeStyle: GaugeStyle = .ring
     /// Claude.ai accounts; their session keys are in the Keychain only.
     public var webAccounts: [WebAccount] = []
@@ -423,7 +423,7 @@ public struct AgentConfig: Codable, Equatable {
         sessionTtlSecs = try c.decode(Int.self, forKey: .sessionTtlSecs)
         sessionKeepSecs = try c.decode(Int.self, forKey: .sessionKeepSecs)
         autoAllowTools = try c.decode([String].self, forKey: .autoAllowTools)
-        usageGauges = try c.decodeIfPresent(Bool.self, forKey: .usageGauges) ?? true
+        usageGauges = try c.decodeIfPresent(Bool.self, forKey: .usageGauges) ?? false
         gaugeStyle = (try? c.decodeIfPresent(GaugeStyle.self, forKey: .gaugeStyle)) ?? .ring
         webAccounts = (try? c.decodeIfPresent([WebAccount].self, forKey: .webAccounts)) ?? []
         webActive = try? c.decodeIfPresent(String.self, forKey: .webActive)

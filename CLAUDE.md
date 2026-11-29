@@ -519,10 +519,37 @@ scripts/         build-app.sh, bench.sh, coverage.sh
     keeps ended and all-day events, and shows it as `calendar.range` until
     `calendar_range_close`, so the view model carries it only while the
     tab is open. A calendar change re-reads it too.
-  - *Loading more*: when the first or last day is on screen after the
-    user scrolled, and the window asked for last has come
-    (`reachFurther`), it grows four weeks that way, up to 16 weeks. It
-    never shrinks, so a short list cannot make it go back and forth.
+  - *Loading more*: when a day within 7 of either end is on screen after
+    the user scrolled, and the window asked for last has come
+    (`reachFurther`), it grows two weeks
+    that way, up to 8 weeks; full, it slides two weeks that way and drops
+    as many at the other end (`CalendarWindow.extended`). It stopped at 16
+    weeks at first, so scrolling into the past ended about 12 weeks back
+    with nothing saying why; sliding 16 weeks in steps of 4 then cost up
+    to 100 % CPU and 130–147 MB peaks while scrolling through months,
+    since every read sends the whole window and rebuilds the list.
+    Sending only the new weeks was considered and not done: decoding the
+    full window takes 1.7 ms, the cost is SwiftUI rebuilding. A read goes
+    at once; one right after another waits out the rest of 150 ms
+    (`CalendarText.readDelay`), so a fling does not read back to back.
+    Waiting for the list to stand still first was tried and dropped: it
+    delayed every read. While days are on their way to an end, a spinner
+    row stands there (`LoadingRow`), so the list does not look finished.
+    Days arriving above keep the day that was at the top in place
+    (`ListGeometry.anchor`), and no read goes out twice from the same
+    first day on screen (`readFrom`): without both, the list showed the
+    new oldest days, which were near the start again, and read on by
+    itself, older and older (seen as the pill animating after scrolling
+    stopped, and 45–80 % CPU; the 16-week cap had hidden it).
+    The rule is `CalendarText.readFurther`, unit-tested;
+    `testScrollingToTheTopReadsOnceAndTheListStaysPut` also scrolls the
+    real tab with wheel events (SwiftUI ignores a clip-view scroll) and
+    holds the fake calendar's answer until the scrolling is over: counting
+    reads while wheel events still came failed on CI, whose slower machine
+    was still scrolling, and reading further, when the check ran. Today, once the window has slid away from today, reads the first
+    window again and scrolls there when it comes (`recenterCalendar`,
+    `pendingJump`); the list adds an empty today only when the window
+    holds today.
     Measured with a full window (Nov 2026, release build): view model
     8 → 124 KB, decode 0.21 → 1.7 ms, paid only when the view model
     changes while the tab is open; grouping 500 events into days 0.28 ms.
@@ -534,6 +561,30 @@ scripts/         build-app.sh, bench.sh, coverage.sh
     upcoming list instead opened it on tomorrow whenever today's events
     had ended. It comes back to its place from an event page
     (`calendarTopDay`, not published: it changes as the list scrolls).
+    An event is listed under every day it covers, its start to its end
+    (an end at midnight leaves that day out, at most 120 days,
+    `CalendarText.days`); the event page still names the day it starts,
+    or today while it runs. Before, an exam from 30 Nov to 11 Dec showed
+    on 30 Nov only.
+    Scrolling must not rebuild the list (Nov 2026: 35–53 % CPU while
+    scrolling, the hover that closes the panel queued behind it, so the
+    panel stayed open, and a 117–120 MB peak on leaving the tab). The
+    grouped days are cached (`DaysCache`, again only when the events or
+    the day change), the days on screen live in `LitDays`, which only the
+    strip observes, and `DaySection` and `DateCircle` are `Equatable`, so
+    a scroll redraws only circles whose lit state changes. After: 20–35 %
+    while scrolling hard (what is left is SwiftUI drawing and laying out
+    the moving list), main thread busy about a quarter of the time, peak
+    84 MB. The next weeks are read when the days on screen are within 7
+    of an end (`CalendarText.nearEnd`), not at the last one, so they come
+    while the user still scrolls. The strip stays a plain `HStack`: a
+    `LazyHStack` took all the height offered (a tall strip, a square pill)
+    and saved nothing measurable. Two seconds after the panel closes,
+    `PanelState.releaseFreedMemory` calls `malloc_zone_pressure_relief`:
+    the allocator otherwise kept the freed pages and the footprint stayed
+    at 50–73 MB; now about 40 MB (16 MB before the tab was opened). Short
+    spikes of 85–92 MB remain while the tab opens and closes. Measured with
+    `sample` on the release build; no bench scenario scrolls.
     Today is always a day of the list and the strip, empty or not
     (`CalendarText.withToday`, "Nothing today"). Ended events are dimmed
     on their own day; one still running counts as today; all-day events
@@ -1044,9 +1095,9 @@ the plain animation.
   Not exercised: macOS's permission question and a real event coming due
   in the running app. A benchmark run with start-up commands does not start the
   observer, so it never raises that question. Not built: a "Join" button for
-  the meeting link, choosing which calendars count, and an all-day event
-  shown on each day it spans (it is listed on its first day, or today
-  while it runs). The Calendar tab's list and strip are tested with
+  the meeting link and choosing which calendars count. An event over
+  several days on each of its days is unit-tested; not yet seen in the
+  running app. The Calendar tab's list and strip are tested with
   snapshots and one real window (the lit days on opening). Seen in the
   running app (Nov 2026): opening on today, the strip with today's ring,
   all-day events. Not yet seen there: the lit range on opening after its

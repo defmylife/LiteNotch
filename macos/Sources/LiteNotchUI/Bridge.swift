@@ -595,9 +595,18 @@ public final class PanelState: ObservableObject {
 
     /// The list neared its start (`back`) or end: read further that way.
     func extendCalendar(back: Bool) {
-        guard let w = calendarWindow, let wider = w.extended(back: back) else { return }
+        guard let w = calendarWindow else { return }
+        let wider = w.extended(back: back)
         calendarWindow = wider
         app?.calendarEditor?.browse(fromMs: wider.fromMs, toMs: wider.toMs)
+    }
+
+    /// The window slid away from today and Today was pressed: the first
+    /// window again.
+    func recenterCalendar(nowMs: Int) {
+        let w = CalendarWindow.around(nowMs: nowMs)
+        calendarWindow = w
+        app?.calendarEditor?.browse(fromMs: w.fromMs, toMs: w.toMs)
     }
 
     /// The Calendar tab went away: its days are let go, and it opens on
@@ -911,6 +920,20 @@ public final class PanelState: ObservableObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
     }
 
+    /// After the close animation and the open panel's views are gone.
+    static let releaseDelay: TimeInterval = 2
+
+    /// Hands the pages the open panel's views freed back to the system.
+    /// The allocator keeps them otherwise, so the footprint stayed at its
+    /// peak (50–80 MB after the Calendar tab, 16–30 MB of it in use).
+    /// Nothing on screen changes; skipped if the panel opened again.
+    static func releaseFreedMemory(after delay: TimeInterval, stillClosed: @escaping () -> Bool) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+            guard stillClosed() else { return }
+            DispatchQueue.global(qos: .utility).async { _ = malloc_zone_pressure_relief(nil, 0) }
+        }
+    }
+
     private func setExpanded(_ value: Bool, landing land: Bool = true) {
         guard expanded != value else { return }
         if value && land { landing() }
@@ -929,6 +952,7 @@ public final class PanelState: ObservableObject {
             closedAt = uptime()
             // A banner that came while the panel was open has been seen.
             bannersSeenUntil = closedAt ?? bannersSeenUntil
+            Self.releaseFreedMemory(after: Self.releaseDelay, stillClosed: { [weak self] in self?.expanded == false })
         }
         syncOpenState()
     }

@@ -212,6 +212,9 @@ pub struct AgentConfig {
     pub session_keep_secs: u64,
     /// Tool names allowed without asking.
     pub auto_allow_tools: Vec<String>,
+    /// While Claude or Codex is in front, the closed notch shows its 5-hour
+    /// and weekly limits as two gauges.
+    pub usage_gauges: bool,
 }
 
 impl Default for AgentConfig {
@@ -222,6 +225,7 @@ impl Default for AgentConfig {
             session_ttl_secs: 1800,
             session_keep_secs: 12 * 3600,
             auto_allow_tools: Vec::new(),
+            usage_gauges: true,
         }
     }
 }

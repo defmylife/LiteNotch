@@ -310,6 +310,8 @@ struct ClosedActivityView: View {
             DayIcon(compact: compact)
         case .body:
             BodyIcon(compact: compact)
+        case .usage:
+            if let g = compact.gauges.first { UsageGauge(gauge: g) }
         case .approval:
             Circle().fill(NT.accentText).frame(width: 9, height: 9)
         case .banner:
@@ -407,6 +409,8 @@ struct ClosedActivityView: View {
             DayPercent(compact: compact)
         case .body:
             BodyPercent(compact: compact)
+        case .usage:
+            if compact.gauges.count > 1 { UsageGauge(gauge: compact.gauges[1]) }
         case .idle, .unknown:
             EmptyView()
         }

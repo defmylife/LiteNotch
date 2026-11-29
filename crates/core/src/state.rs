@@ -4,6 +4,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::agent::connector::Agent;
 use crate::agent::hooks::truncate_chars;
 use crate::agent::{
     sanitize, AgentConfig, AgentSession, AgentStatus, Agents, Decision, HookEvent, HookKind,
@@ -505,6 +506,11 @@ pub enum Command {
     AgentSeen {
         session_id: String,
     },
+    /// The app now in front (its bundle id), so the closed notch can show
+    /// the usage gauges of the AI app the user is working in.
+    FrontApp {
+        bundle_id: Option<String>,
+    },
     /// The user asked whether a newer LiteNotch exists.
     UpdateCheck,
     /// The user answered the questions of a pending `AskUserQuestion`.
@@ -660,6 +666,10 @@ pub enum ActivityKind {
     /// span, so the shell draws the level; standing still (away) there is
     /// no end and `value` is the level ("48%").
     Body,
+    /// Two usage-limit gauges (5 hours, a week) of the AI app in front:
+    /// `title` names the provider, `gauges` holds the two windows. Never
+    /// ranked: it shows only while that app is the frontmost one.
+    Usage,
     /// Not one this version knows (settings written by a newer one).
     #[serde(other)]
     Unknown,
@@ -678,7 +688,26 @@ pub struct CompactView {
     /// Set while this is a peek: shown for a moment, then the activity
     /// underneath returns.
     pub peek: Option<PeekKind>,
+    /// `ActivityKind::Usage` only: the short window, then the long one.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub gauges: Vec<LimitGauge>,
 }
+
+/// One usage-limit window drawn as a gauge in the closed notch.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct LimitGauge {
+    /// `5h`, `7d`.
+    pub label: String,
+    /// 0 to 100; 0 once the window has reset.
+    pub used_pct: f32,
+    pub resets_at_ms: Option<u64>,
+}
+
+/// Bundle ids of the Claude desktop app.
+pub const CLAUDE_APPS: [&str; 1] = ["com.anthropic.claudefordesktop"];
+/// Bundle ids of OpenAI's apps that run Codex (ChatGPT.app ships as
+/// `com.openai.codex`).
+pub const CODEX_APPS: [&str; 2] = ["com.openai.codex", "com.openai.chat"];
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PomodoroView {
@@ -834,6 +863,8 @@ pub struct Core {
     usage_alerted: [u8; 2],
     hooks_installed: Option<bool>,
     other_copies: (u32, u32),
+    /// Bundle id of the frontmost app, from the shell. Not saved.
+    front_app: Option<String>,
     statusline_installed: Option<bool>,
     connectors: Vec<crate::agent::connector::ConnectorView>,
     dirty: bool,
@@ -961,6 +992,7 @@ impl Core {
             usage_alerted: [0; 2],
             hooks_installed: None,
             other_copies: (0, 0),
+            front_app: None,
             statusline_installed: None,
             connectors: Vec::new(),
             dirty: false,
@@ -1411,6 +1443,15 @@ impl Core {
                 if self.update.start(false) {
                     fx.push(Effect::CheckUpdate);
                 }
+            }
+            Command::FrontApp { bundle_id } => {
+                // Only a plausible bundle id is kept; it never leaves memory.
+                self.front_app = bundle_id.filter(|b| {
+                    !b.is_empty()
+                        && b.len() <= 255
+                        && b.chars()
+                            .all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-')
+                });
             }
             Command::AgentSeen { session_id } => {
                 if self.agents.sessions().iter().any(|s| s.id == session_id) {
@@ -2116,6 +2157,7 @@ impl Core {
             total_secs: None,
             count: 0,
             peek: None,
+            gauges: Vec::new(),
         };
         if let Some(request) = agents.pending.first() {
             let approval = CompactView {
@@ -2233,12 +2275,112 @@ impl Core {
                 .position(|k| *k == c.kind)
                 .unwrap_or(usize::MAX)
         });
+        // The usage gauges of the AI app in front come right after what
+        // other people wait on (a meeting, an event about to start).
+        if let Some(gauge) = self.usage_gauge(now) {
+            let at = live
+                .iter()
+                .take_while(|c| matches!(c.kind, ActivityKind::Meeting | ActivityKind::Calendar))
+                .count();
+            live.insert(at, gauge);
+        }
         let mut live = live.into_iter();
         let first = live
             .next()
             .unwrap_or_else(|| view(ActivityKind::Idle, "", ""));
-        let second = live.next().filter(|_| notch.two_places);
+        // The gauges fill both sides, so they never share the notch.
+        let second = if first.kind == ActivityKind::Usage {
+            None
+        } else {
+            live.find(|c| c.kind != ActivityKind::Usage)
+                .filter(|_| notch.two_places)
+        };
         (first, second)
+    }
+
+    /// Whose usage the closed notch shows for the app in front: Claude for
+    /// the Claude desktop app, Codex for OpenAI's app, and for any other
+    /// app (a terminal, an editor) the agent of its most recent session.
+    pub fn gauge_agent(&self) -> Option<Agent> {
+        if !self.settings.agent.enabled || !self.settings.agent.usage_gauges {
+            return None;
+        }
+        let front = self.front_app.as_deref()?;
+        if CLAUDE_APPS.contains(&front) {
+            return Some(Agent::Claude);
+        }
+        if CODEX_APPS.contains(&front) {
+            return Some(Agent::Codex);
+        }
+        let session = self
+            .agents
+            .sessions()
+            .iter()
+            .filter(|s| s.status != AgentStatus::Ended && s.app.as_deref() == Some(front))
+            .max_by_key(|s| s.last_event_ms)?;
+        match session.id.split_once(':').map(|(p, _)| p) {
+            Some("codex") => Some(Agent::Codex),
+            Some(_) => None,
+            None => Some(Agent::Claude),
+        }
+    }
+
+    /// The two gauges for `gauge_agent`, or nothing while its limits are
+    /// unknown.
+    fn usage_gauge(&self, now: u64) -> Option<CompactView> {
+        let agent = self.gauge_agent()?;
+        let snap = self.usage.snapshot(now);
+        let gauge = |mins: u32, used: f32, resets: Option<u64>| LimitGauge {
+            label: if mins.is_multiple_of(1440) {
+                format!("{}d", mins / 1440)
+            } else if mins.is_multiple_of(60) {
+                format!("{}h", mins / 60)
+            } else {
+                format!("{mins}m")
+            },
+            used_pct: if resets.is_some_and(|r| r <= now) {
+                0.0
+            } else {
+                used.clamp(0.0, 100.0)
+            },
+            resets_at_ms: resets,
+        };
+        let gauges: Vec<LimitGauge> = match agent {
+            Agent::Claude => [(300, &snap.five_hour), (10_080, &snap.seven_day)]
+                .into_iter()
+                .filter_map(|(m, w)| w.as_ref().map(|w| gauge(m, w.used_pct, w.resets_at_ms)))
+                .collect(),
+            Agent::Codex => {
+                let limits = snap.codex.as_ref()?;
+                let mut windows: Vec<_> = [&limits.primary, &limits.secondary]
+                    .into_iter()
+                    .flatten()
+                    .collect();
+                windows.sort_by_key(|w| w.window_mins);
+                windows
+                    .into_iter()
+                    .map(|w| gauge(w.window_mins, w.used_pct, w.resets_at_ms))
+                    .collect()
+            }
+            _ => return None,
+        };
+        if gauges.is_empty() {
+            return None;
+        }
+        Some(CompactView {
+            kind: ActivityKind::Usage,
+            title: match agent {
+                Agent::Codex => "Codex",
+                _ => "Claude",
+            }
+            .to_string(),
+            value: String::new(),
+            ends_at_ms: None,
+            total_secs: None,
+            count: 0,
+            peek: None,
+            gauges,
+        })
     }
 }
 
@@ -5301,6 +5443,140 @@ mod tests {
         assert_eq!(
             c.view(T0).inbox.banner.expect("shown").source,
             "update (script)"
+        );
+    }
+
+    fn front(c: &mut Core, app: &str) {
+        cmd(
+            c,
+            Command::FrontApp {
+                bundle_id: Some(app.into()),
+            },
+            T0,
+        );
+    }
+
+    fn claude_limits(c: &mut Core) {
+        c.apply(
+            Input::Statusline(
+                json!({"rate_limits":{
+                    "five_hour":{"used_percentage":42.4,"resets_at":1_700_010_000},
+                    "seven_day":{"used_percentage":18.0,"resets_at":1_700_500_000}}})
+                .to_string(),
+            ),
+            T0,
+        );
+    }
+
+    #[test]
+    fn claude_desktop_in_front_shows_two_gauges() {
+        let mut c = core();
+        claude_limits(&mut c);
+        assert_eq!(c.view(T0).compact.kind, ActivityKind::Idle);
+        front(&mut c, "com.anthropic.claudefordesktop");
+        let v = c.view(T0);
+        assert_eq!(v.compact.kind, ActivityKind::Usage);
+        assert_eq!(v.compact.title, "Claude");
+        let g: Vec<_> = v
+            .compact
+            .gauges
+            .iter()
+            .map(|g| (g.label.as_str(), g.used_pct))
+            .collect();
+        assert_eq!(g, [("5h", 42.4), ("7d", 18.0)]);
+        assert_eq!(v.compact_secondary, None);
+        // Another app in front: gone.
+        front(&mut c, "com.apple.finder");
+        assert_eq!(c.view(T0).compact.kind, ActivityKind::Idle);
+        // Turned off in Settings: never.
+        front(&mut c, "com.anthropic.claudefordesktop");
+        set(&mut c, |s| s.agent.usage_gauges = false);
+        assert_eq!(c.view(T0).compact.kind, ActivityKind::Idle);
+    }
+
+    #[test]
+    fn no_gauges_while_the_limits_are_unknown_or_the_bundle_id_is_odd() {
+        let mut c = core();
+        front(&mut c, "com.anthropic.claudefordesktop");
+        assert_eq!(c.view(T0).compact.kind, ActivityKind::Idle);
+        claude_limits(&mut c);
+        front(&mut c, "com.anthropic.claudefordesktop\n");
+        assert_eq!(c.view(T0).compact.kind, ActivityKind::Idle);
+        cmd(&mut c, Command::FrontApp { bundle_id: None }, T0);
+        assert_eq!(c.gauge_agent(), None);
+    }
+
+    #[test]
+    fn a_terminal_shows_the_agent_of_its_latest_session() {
+        use crate::usage::{AgentLimits, LimitWindow};
+        let mut c = core();
+        claude_limits(&mut c);
+        let window = |pct: f32, mins: u32, resets: u64| LimitWindow {
+            used_pct: pct,
+            window_mins: mins,
+            resets_at_ms: Some(resets),
+        };
+        c.apply(
+            Input::CodexLimits(AgentLimits {
+                // Listed long window first: still drawn short, then long.
+                primary: Some(window(60.0, 10_080, T0 + 86_400_000)),
+                secondary: Some(window(90.0, 300, T0 - 1)),
+                updated_ms: T0,
+            }),
+            T0,
+        );
+        let session = |c: &mut Core, id: &str, at: u64| {
+            c.hook(
+                &json!({"hook_event_name":"UserPromptSubmit","session_id":id,"cwd":"/w/api",
+                        "litenotch_app":"com.mitchellh.ghostty"})
+                .to_string(),
+                at,
+            );
+        };
+        front(&mut c, "com.mitchellh.ghostty");
+        assert_eq!(c.gauge_agent(), None, "no session runs there yet");
+        session(&mut c, "s1", T0);
+        assert_eq!(c.gauge_agent(), Some(Agent::Claude));
+        session(&mut c, "codex:s2", T0 + 10);
+        assert_eq!(c.gauge_agent(), Some(Agent::Codex));
+        let v = c.view(T0 + 10);
+        assert_eq!(v.compact.title, "Codex");
+        let g: Vec<_> = v
+            .compact
+            .gauges
+            .iter()
+            .map(|g| (g.label.as_str(), g.used_pct))
+            .collect();
+        // The 5-hour window has reset since Codex last wrote it.
+        assert_eq!(g, [("5h", 0.0), ("7d", 60.0)]);
+        session(&mut c, "gemini:s3", T0 + 20);
+        assert_eq!(c.gauge_agent(), None, "Gemini keeps no limits");
+    }
+
+    #[test]
+    fn gauges_follow_an_event_and_never_share_the_notch() {
+        let mut c = with_calendar();
+        claude_limits(&mut c);
+        cmd(&mut c, Command::TimerSet { secs: 600 }, T0);
+        cmd(&mut c, Command::TimerToggle, T0);
+        front(&mut c, "com.anthropic.claudefordesktop");
+        let v = c.view(T0);
+        assert_eq!(v.compact.kind, ActivityKind::Usage);
+        assert_eq!(v.compact_secondary, None, "the gauges fill both sides");
+        cmd(
+            &mut c,
+            Command::CalendarEvents {
+                events: vec![event("e", "Stand-up", T0 + 60_000, 15)],
+            },
+            T0,
+        );
+        cmd(&mut c, Command::NotifyDismissBanner, T0);
+        let v = c.view(T0);
+        assert_eq!(v.compact.kind, ActivityKind::Calendar);
+        assert_eq!(
+            v.compact_secondary.map(|s| s.kind),
+            Some(ActivityKind::Timer),
+            "skipped as the second place"
         );
     }
 }

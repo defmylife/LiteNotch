@@ -15,7 +15,8 @@
       "calendar",
       "nudge",
       "day",
-      "body"
+      "body",
+      "usage"
     ],
     "agent_status": [
       "working",

@@ -372,6 +372,25 @@ fn main() {
     );
     out.push(("day", c));
 
+    // The Claude desktop app in front with limits reported: two gauges.
+    let mut c = Core::default();
+    c.apply(
+        Input::Statusline(
+            json!({"rate_limits":{
+                "five_hour":{"used_percentage":42.0,"resets_at":T0 / 1000 + 7_200},
+                "seven_day":{"used_percentage":72.0,"resets_at":T0 / 1000 + 300_000}}})
+            .to_string(),
+        ),
+        T0,
+    );
+    c.apply(
+        Input::Command(Command::FrontApp {
+            bundle_id: Some("com.anthropic.claudefordesktop".into()),
+        }),
+        T0,
+    );
+    out.push(("usage-gauges", c));
+
     let mut views: Vec<(&str, ViewModel)> = out
         .into_iter()
         .map(|(name, core)| (name, core.view(T0 + 20)))

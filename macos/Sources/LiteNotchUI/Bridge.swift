@@ -86,6 +86,8 @@ public enum ShellCommand: Equatable {
     case agentAnswer(requestId: String, answers: [[String]])
     /// The user went to this session: it no longer needs the waiting dot.
     case agentSeen(sessionId: String)
+    /// The app now in front, so the closed notch can show its usage gauges.
+    case frontApp(bundleId: String?)
     /// Ask whether a newer version exists.
     case updateCheck
     case caffeineToggle
@@ -161,6 +163,7 @@ public enum ShellCommand: Equatable {
             return c("calendar_range", ["from_ms": from, "to_ms": to, "events": events.map(\.object)])
         case .calendarRangeClose: return c("calendar_range_close")
         case .agentSeen(let id): return c("agent_seen", ["session_id": id])
+        case .frontApp(let id): return c("front_app", ["bundle_id": id ?? NSNull()])
         case .updateCheck: return c("update_check")
         case .agentDecide(let id, let d): return c("agent_decide", ["request_id": id, "decision": d.rawValue])
         case .agentAnswer(let id, let answers): return c("agent_answer", ["request_id": id, "answers": answers])

@@ -658,6 +658,9 @@ struct SettingsTab: View {
             }
         }
         toggle(
+            "Usage gauges in the notch", $draft.agent.usageGauges,
+            caption: "While Claude or Codex is in front, the closed notch shows its 5-hour and weekly limits.")
+        toggle(
             "Usage alerts", $draft.general.usageAlerts,
             caption: "A notification when a Claude Code usage limit is close.")
     }

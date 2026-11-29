@@ -68,8 +68,10 @@ public final class AgentAttentionObserver {
             forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
         ) { [weak self] note in
             let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+            self?.model?.send(.frontApp(bundleId: app?.bundleIdentifier))
             self?.cameForward(app?.bundleIdentifier)
         }
+        model.send(.frontApp(bundleId: frontmost()))
         // A session that starts waiting while the user is already in its
         // terminal: no app comes forward, so look now.
         model.$view

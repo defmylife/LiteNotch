@@ -620,6 +620,19 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   quotas are on Google's servers), and asking for them would be a second
   outgoing request, so they have none. The Agents tab names each session's
   agent from its id prefix (`Format.agentName`).
+- **Usage gauges** (`agent.usage_gauges`, on by default, Settings ›
+  Agents; proof of concept): the shell reports the frontmost app's bundle
+  id (`front_app`, on `didActivateApplicationNotification` in
+  `AgentAttentionObserver`, never polled; kept in memory only). When it
+  is the Claude desktop app (`CLAUDE_APPS`), OpenAI's app (`CODEX_APPS`),
+  or an app hosting a live session (its `litenotch_app`), `Core::gauge_agent`
+  picks Claude or Codex (by the session id prefix), and the closed notch
+  shows `ActivityKind::Usage` alone: two rings with percentages, the short
+  window left and the long one right (`UsageGauge.swift`). It ranks after
+  a meeting or an event about to start and is never the second place.
+  Claude's numbers are the status line's (the terminal's account: the
+  desktop app runs no status line), Codex's come from its session log,
+  read again when Codex comes to the front. No limits known, no gauges.
 - **Lid choice and battery limit** (`caffeine::CaffeineConfig`): `lid_closed`
   is a saved setting, not an action. Turning keep awake on (`activate` from off)
   brings the lid with it when it is set (`apply_lid`), turning it off takes

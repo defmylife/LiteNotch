@@ -594,6 +594,7 @@ fn view(kind: ActivityKind, title: &str, value: &str) -> CompactView {
         total_secs: None,
         count: 0,
         peek: None,
+        gauges: Vec::new(),
     }
 }
 

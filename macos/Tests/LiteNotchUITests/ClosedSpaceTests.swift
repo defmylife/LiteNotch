@@ -65,6 +65,10 @@ final class ClosedSpaceTests: XCTestCase {
             // A full gauge counting down, and one standing still.
             CompactView(kind: .body, title: "Water", value: "", endsAtMs: now + 5_400_000, totalSecs: 5400, count: 1),
             c(.body, "Stretch", "100%"),
+            // Both limits full: the widest percentages.
+            CompactView(
+                kind: .usage, title: "Claude", value: "", endsAtMs: nil, totalSecs: nil, count: 0,
+                gauges: [LimitGauge(label: "5h", usedPct: 100), LimitGauge(label: "7d", usedPct: 100)]),
         ]
     }
 
@@ -158,7 +162,7 @@ final class ClosedSpaceTests: XCTestCase {
     func testTwoActivitiesFitTheirShapeOnEveryMachineAndStyle() {
         for m in machines {
             for a in activities {
-                for b in activities where a.kind != b.kind {
+                for b in activities where a.kind != b.kind && a.kind != .usage && b.kind != .usage {  // the gauges never share
                     check(
                         ClosedContent(primary: a, secondary: b, waiting: true), on: m,
                         "\(a.kind) \(a.value) + \(b.kind) \(b.value) with the dot")

@@ -131,7 +131,7 @@ pub fn schema() -> Value {
             "attendee_status": variants!(AttendeeStatus: Accepted, Declined, Tentative, Pending, Unknown),
             "peek_kind": variants!(PeekKind: TrackChanged, TimeWarning, EyeBreak, Move, Quote, StillWorking),
             "activity_kind": variants!(ActivityKind: Idle, Approval, Banner, Pomodoro, Media, Caffeine, Agent,
-                Meeting, Timer, Calendar, Nudge, Day, Body, Unknown),
+                Meeting, Timer, Calendar, Nudge, Day, Body, Usage, Unknown),
         },
     })
 }

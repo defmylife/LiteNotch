@@ -17,7 +17,7 @@ private func decodeLenient<E: LenientEnum>(_ decoder: Decoder) throws -> E {
 }
 
 public enum ActivityKind: String, LenientEnum, CaseIterable {
-    case idle, approval, banner, pomodoro, media, caffeine, agent, meeting, timer, calendar, nudge, day, body, unknown
+    case idle, approval, banner, pomodoro, media, caffeine, agent, meeting, timer, calendar, nudge, day, body, usage, unknown
     static var unknownCase: ActivityKind { .unknown }
     public init(from decoder: Decoder) throws { self = try decodeLenient(decoder) }
 }
@@ -383,6 +383,23 @@ public struct AgentConfig: Codable, Equatable {
     /// A session with no event for this long is forgotten (no control for it).
     public var sessionKeepSecs: Int
     public var autoAllowTools: [String]
+    /// Two gauges (5 hours, a week) in the closed notch while Claude or
+    /// Codex is in front.
+    public var usageGauges: Bool = true
+
+    enum CodingKeys: String, CodingKey {
+        case enabled, approvalTimeoutSecs, sessionTtlSecs, sessionKeepSecs, autoAllowTools, usageGauges
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        enabled = try c.decode(Bool.self, forKey: .enabled)
+        approvalTimeoutSecs = try c.decode(Int.self, forKey: .approvalTimeoutSecs)
+        sessionTtlSecs = try c.decode(Int.self, forKey: .sessionTtlSecs)
+        sessionKeepSecs = try c.decode(Int.self, forKey: .sessionKeepSecs)
+        autoAllowTools = try c.decode([String].self, forKey: .autoAllowTools)
+        usageGauges = try c.decodeIfPresent(Bool.self, forKey: .usageGauges) ?? true
+    }
 }
 
 public struct AnalyticsConfig: Codable, Equatable {
@@ -648,10 +665,12 @@ public struct CompactView: Codable, Equatable {
     public var count: Int
     /// Set while this is shown for a moment only.
     public var peek: PeekKind?
+    /// `.usage` only: the short window, then the long one.
+    public var gauges: [LimitGauge]
 
     public init(
         kind: ActivityKind, title: String, value: String, endsAtMs: Int?, totalSecs: Int?,
-        count: Int, peek: PeekKind? = nil
+        count: Int, peek: PeekKind? = nil, gauges: [LimitGauge] = []
     ) {
         self.kind = kind
         self.title = title
@@ -660,6 +679,46 @@ public struct CompactView: Codable, Equatable {
         self.totalSecs = totalSecs
         self.count = count
         self.peek = peek
+        self.gauges = gauges
+    }
+
+    enum CodingKeys: String, CodingKey { case kind, title, value, endsAtMs, totalSecs, count, peek, gauges }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        kind = try c.decode(ActivityKind.self, forKey: .kind)
+        title = try c.decode(String.self, forKey: .title)
+        value = try c.decode(String.self, forKey: .value)
+        endsAtMs = try c.decodeIfPresent(Int.self, forKey: .endsAtMs)
+        totalSecs = try c.decodeIfPresent(Int.self, forKey: .totalSecs)
+        count = try c.decode(Int.self, forKey: .count)
+        peek = try c.decodeIfPresent(PeekKind.self, forKey: .peek)
+        gauges = (try? c.decodeIfPresent([LimitGauge].self, forKey: .gauges)) ?? []
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(kind, forKey: .kind)
+        try c.encode(title, forKey: .title)
+        try c.encode(value, forKey: .value)
+        try c.encode(endsAtMs, forKey: .endsAtMs)
+        try c.encode(totalSecs, forKey: .totalSecs)
+        try c.encode(count, forKey: .count)
+        try c.encode(peek, forKey: .peek)
+        if !gauges.isEmpty { try c.encode(gauges, forKey: .gauges) }
+    }
+}
+
+/// One usage-limit window drawn as a gauge (`state::LimitGauge`).
+public struct LimitGauge: Codable, Equatable {
+    /// `5h`, `7d`.
+    public var label: String
+    /// 0 to 100.
+    public var usedPct: Double
+    public var resetsAtMs: Int?
+
+    public init(label: String, usedPct: Double, resetsAtMs: Int? = nil) {
+        self.label = label; self.usedPct = usedPct; self.resetsAtMs = resetsAtMs
     }
 }
 

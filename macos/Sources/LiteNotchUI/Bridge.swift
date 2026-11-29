@@ -665,7 +665,7 @@ public final class PanelState: ObservableObject {
 
     public func send(_ command: ShellCommand) { app?.send(command) }
     public func refreshClaudeWeb(_ ids: [String], force: Bool = false) { app?.claudeWeb.refresh(ids, force: force) }
-    public func refreshClaudeCodeLogin() { app?.claudeWeb.refreshOAuth(force: true) }
+    public func refreshClaudeCodeLogin(force: Bool = true) { app?.claudeWeb.refreshOAuth(force: force) }
 
     public var mode: NotchMode {
         NotchPresentation.mode(expanded: expanded, view: view)

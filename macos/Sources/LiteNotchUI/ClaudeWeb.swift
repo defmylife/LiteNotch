@@ -255,13 +255,21 @@ public final class ClaudeWebRefresher {
             return
         }
         let agent = vm.settings.agent
-        guard agent.oauthUsage, agent.usageGauges,
-              vm.agents.sessions.contains(where: { $0.app == bundleId && !$0.id.contains(":") })
-        else { return }
+        let latest = vm.agents.sessions.filter { $0.app == bundleId && $0.status != .ended }
+            .max { $0.lastEventMs < $1.lastEventMs }
+        let claude = latest.map { !$0.id.contains(":") } ?? Self.terminalApps.contains(bundleId)
+        guard agent.oauthUsage, agent.usageGauges, claude else { return }
         let now = Int(Date().timeIntervalSince1970 * 1000)
         let current = [vm.usage.fiveHour, vm.usage.sevenDay].allSatisfy { ($0?.resetsAtMs ?? 0) > now }
         if !(current && now - vm.usage.updatedMs < 180_000) { refreshOAuth() }
     }
+
+    /// Mirrors `state::TERMINAL_APPS` (checked by `ParityTests`).
+    public static let terminalApps: [String] = [
+        "com.apple.Terminal", "com.googlecode.iterm2", "com.mitchellh.ghostty", "com.github.wez.wezterm",
+        "dev.warp.Warp-Stable", "net.kovidgoyal.kitty", "org.alacritty", "co.zeit.hyper",
+        "com.microsoft.VSCode", "com.todesktop.230313mzl4w4u92", "dev.zed.Zed", "com.jetbrains.intellij",
+    ]
 
     /// The account the Claude desktop app uses.
     public func refreshActive() {

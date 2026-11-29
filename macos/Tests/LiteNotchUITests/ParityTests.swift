@@ -63,6 +63,10 @@ final class ParityTests: XCTestCase {
         try check("activity_kind", ActivityKind.self)
     }
 
+    func testTheTerminalListIsTheCores() throws {
+        XCTAssertEqual(ClaudeWebRefresher.terminalApps, try json("schema")["terminal_apps"] as? [String])
+    }
+
     func testTheUpdateCommandIsTheCores() throws {
         XCTAssertEqual(UpdateText.brewCommand, try json("schema")["brew_command"] as? String)
         XCTAssertEqual(UpdateText.brewCommandBeta, try json("schema")["brew_command_beta"] as? String)

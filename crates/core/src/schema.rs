@@ -107,6 +107,7 @@ pub fn schema() -> Value {
     json!({
         "limits": limits(),
         "sounds": SOUNDS,
+        "terminal_apps": crate::state::TERMINAL_APPS,
         "brew_command": BREW_COMMAND,
         "brew_command_beta": BREW_COMMAND_BETA,
         "enums": {

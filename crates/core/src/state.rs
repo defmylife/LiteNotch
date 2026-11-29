@@ -732,6 +732,24 @@ struct WebReading {
 
 /// Bundle ids of the Claude desktop app.
 pub const CLAUDE_APPS: [&str; 1] = ["com.anthropic.claudefordesktop"];
+/// Terminals and editors where Claude Code (or Codex) usually runs: with
+/// one in front, the gauges show even before a session there has sent a
+/// hook (sessions are forgotten when LiteNotch restarts).
+pub const TERMINAL_APPS: [&str; 12] = [
+    "com.apple.Terminal",
+    "com.googlecode.iterm2",
+    "com.mitchellh.ghostty",
+    "com.github.wez.wezterm",
+    "dev.warp.Warp-Stable",
+    "net.kovidgoyal.kitty",
+    "org.alacritty",
+    "co.zeit.hyper",
+    "com.microsoft.VSCode",
+    "com.todesktop.230313mzl4w4u92",
+    "dev.zed.Zed",
+    "com.jetbrains.intellij",
+];
+
 /// Bundle ids of OpenAI's apps that run Codex (ChatGPT.app ships as
 /// `com.openai.codex`).
 pub const CODEX_APPS: [&str; 2] = ["com.openai.codex", "com.openai.chat"];
@@ -2228,6 +2246,11 @@ impl Core {
                         }
                     })
                     .collect();
+                // The Usage tab and the status line text show the same
+                // terminal numbers as the gauges.
+                let (five, seven) = self.terminal_windows(&usage, now);
+                usage.five_hour = five;
+                usage.seven_day = seven;
                 usage.oauth = self.oauth_usage.as_ref().map(|r| WebUsage {
                     id: "claude-code".into(),
                     label: "Claude Code login".into(),
@@ -2451,12 +2474,47 @@ impl Core {
             .sessions()
             .iter()
             .filter(|s| s.status != AgentStatus::Ended && s.app.as_deref() == Some(front))
-            .max_by_key(|s| s.last_event_ms)?;
+            .max_by_key(|s| s.last_event_ms);
+        let Some(session) = session else {
+            // A known terminal with no session heard from yet: Claude Code.
+            return TERMINAL_APPS.contains(&front).then_some(Agent::Claude);
+        };
         match session.id.split_once(':').map(|(p, _)| p) {
             Some("codex") => Some(Agent::Codex),
             Some(_) => None,
             None => Some(Agent::Claude),
         }
+    }
+
+    /// The terminal account's two windows: its status line and the Claude
+    /// Code login reading. The status line is re-sent by idle sessions with
+    /// the numbers of their last answer, so arriving later does not make it
+    /// newer: a login reading from the last 10 minutes comes first, the
+    /// status line fills its gaps, an older login reading fills the rest.
+    fn terminal_windows(
+        &self,
+        snap: &UsageSnapshot,
+        now: u64,
+    ) -> (Option<RateWindow>, Option<RateWindow>) {
+        let status = WebReading {
+            five_hour: snap.five_hour.clone(),
+            seven_day: snap.seven_day.clone(),
+            updated_ms: snap.updated_ms,
+            error: None,
+        };
+        let fresh = |r: &&WebReading| now.saturating_sub(r.updated_ms) <= 600_000;
+        let oauth = self.oauth_usage.as_ref().filter(|r| r.updated_ms != 0);
+        let sources: Vec<&WebReading> = [oauth.filter(fresh), Some(&status), oauth]
+            .into_iter()
+            .flatten()
+            .collect();
+        let pick = |f: fn(&WebReading) -> &Option<RateWindow>| {
+            sources
+                .iter()
+                .find_map(|r| f(r).clone())
+                .map(|w| crate::usage::reset_if_passed(w, now))
+        };
+        (pick(|r| &r.five_hour), pick(|r| &r.seven_day))
     }
 
     /// The two gauges for `gauge_agent`, or nothing while its limits are
@@ -2508,27 +2566,7 @@ impl Core {
                         .and_then(both)
                         .or_else(|| self.desktop_status.as_ref().and_then(both))?
                 } else {
-                    let status = WebReading {
-                        five_hour: snap.five_hour.clone(),
-                        seven_day: snap.seven_day.clone(),
-                        updated_ms: snap.updated_ms,
-                        error: None,
-                    };
-                    // The status line is re-sent by idle sessions with the
-                    // numbers of their last answer, so arriving later does not
-                    // make it newer: a server reading from the last 10 minutes
-                    // comes first, the status line fills its gaps.
-                    let fresh = |r: &&WebReading| now.saturating_sub(r.updated_ms) <= 600_000;
-                    let oauth = self.oauth_usage.as_ref().filter(|r| r.updated_ms != 0);
-                    let sources: Vec<&WebReading> = [oauth.filter(fresh), Some(&status), oauth]
-                        .into_iter()
-                        .flatten()
-                        .collect();
-                    let pick = |f: fn(&WebReading) -> &Option<RateWindow>| {
-                        sources.iter().find_map(|r| f(r).clone())
-                    };
-                    let five = pick(|r| &r.five_hour);
-                    let seven = pick(|r| &r.seven_day);
+                    let (five, seven) = self.terminal_windows(&snap, now);
                     if five.is_none() && seven.is_none() {
                         return None;
                     }
@@ -5845,8 +5883,14 @@ mod tests {
                 at,
             );
         };
+        front(&mut c, "com.example.editor");
+        assert_eq!(c.gauge_agent(), None, "not a terminal, no session there");
         front(&mut c, "com.mitchellh.ghostty");
-        assert_eq!(c.gauge_agent(), None, "no session runs there yet");
+        assert_eq!(
+            c.gauge_agent(),
+            Some(Agent::Claude),
+            "a terminal before any hook"
+        );
         session(&mut c, "s1", T0);
         assert_eq!(c.gauge_agent(), Some(Agent::Claude));
         session(&mut c, "codex:s2", T0 + 10);

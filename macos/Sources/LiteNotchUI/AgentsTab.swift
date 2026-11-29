@@ -30,6 +30,9 @@ struct AgentsTab: View {
                 }
             case .usage:
                 UsagePane(usage: vm.usage, statusline: vm.agents.statuslineInstalled, send: send)
+                    // Looking at the limits is a reason to read them (at most
+                    // every 3 minutes, and only with the reading turned on).
+                    .onAppear { if vm.settings.agent.oauthUsage { model.refreshClaudeCodeLogin(force: false) } }
             }
         }
     }

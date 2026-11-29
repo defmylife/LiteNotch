@@ -309,7 +309,8 @@
         "resets_at_ms": 1794700000000
       },
       "updated_ms": 1794400060000
-    }
+    },
+    "web": []
   },
   "caffeine": {
     "mode": "off",
@@ -481,7 +482,9 @@
       "session_keep_secs": 43200,
       "auto_allow_tools": [],
       "usage_gauges": true,
-      "gauge_style": "ring"
+      "gauge_style": "ring",
+      "web_accounts": [],
+      "web_active": null
     },
     "analytics": {
       "enabled": true,

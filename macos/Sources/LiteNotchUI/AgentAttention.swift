@@ -69,9 +69,11 @@ public final class AgentAttentionObserver {
         ) { [weak self] note in
             let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
             self?.model?.send(.frontApp(bundleId: app?.bundleIdentifier))
+            if app?.bundleIdentifier == "com.anthropic.claudefordesktop" { self?.model?.claudeWeb.refreshActive() }
             self?.cameForward(app?.bundleIdentifier)
         }
         model.send(.frontApp(bundleId: frontmost()))
+        model.claudeWeb.refreshActive()
         // A session that starts waiting while the user is already in its
         // terminal: no app comes forward, so look now.
         model.$view

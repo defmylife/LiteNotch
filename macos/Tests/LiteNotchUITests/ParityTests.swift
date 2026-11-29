@@ -194,7 +194,7 @@ final class ParityTests: XCTestCase {
     ]
 
     func testEverySettingHasAControlOrAStatedReason() throws {
-        let src = try ["SettingsTab", "NotchPriority"].map {
+        let src = try ["SettingsTab", "NotchPriority", "ClaudeWebSettings"].map {
             try String(
                 contentsOf: URL(fileURLWithPath: #filePath)
                     .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()

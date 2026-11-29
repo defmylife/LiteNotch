@@ -387,9 +387,27 @@ public struct AgentConfig: Codable, Equatable {
     /// Codex is in front.
     public var usageGauges: Bool = true
     public var gaugeStyle: GaugeStyle = .ring
+    /// Claude.ai accounts; their session keys are in the Keychain only.
+    public var webAccounts: [WebAccount] = []
+    /// The account the Claude desktop app is signed in to.
+    public var webActive: String? = nil
 
     enum CodingKeys: String, CodingKey {
         case enabled, approvalTimeoutSecs, sessionTtlSecs, sessionKeepSecs, autoAllowTools, usageGauges, gaugeStyle
+        case webAccounts, webActive
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(enabled, forKey: .enabled)
+        try c.encode(approvalTimeoutSecs, forKey: .approvalTimeoutSecs)
+        try c.encode(sessionTtlSecs, forKey: .sessionTtlSecs)
+        try c.encode(sessionKeepSecs, forKey: .sessionKeepSecs)
+        try c.encode(autoAllowTools, forKey: .autoAllowTools)
+        try c.encode(usageGauges, forKey: .usageGauges)
+        try c.encode(gaugeStyle, forKey: .gaugeStyle)
+        try c.encode(webAccounts, forKey: .webAccounts)
+        try c.encode(webActive, forKey: .webActive)
     }
 
     public init(from decoder: Decoder) throws {
@@ -401,7 +419,17 @@ public struct AgentConfig: Codable, Equatable {
         autoAllowTools = try c.decode([String].self, forKey: .autoAllowTools)
         usageGauges = try c.decodeIfPresent(Bool.self, forKey: .usageGauges) ?? true
         gaugeStyle = (try? c.decodeIfPresent(GaugeStyle.self, forKey: .gaugeStyle)) ?? .ring
+        webAccounts = (try? c.decodeIfPresent([WebAccount].self, forKey: .webAccounts)) ?? []
+        webActive = try? c.decodeIfPresent(String.self, forKey: .webActive)
     }
+}
+
+/// A Claude.ai account the user added (`agent::WebAccount`).
+public struct WebAccount: Codable, Equatable, Identifiable {
+    public var id: String
+    public var label: String
+
+    public init(id: String, label: String) { self.id = id; self.label = label }
 }
 
 /// How a usage gauge is drawn (`agent::GaugeStyle`).
@@ -1074,6 +1102,18 @@ public struct UsageSnapshot: Codable, Equatable {
     public var summary: String
     /// Codex's own limits, read from its session logs; nil until found.
     public var codex: AgentLimits? = nil
+    /// Each Claude.ai account's limits, in the order of the settings.
+    public var web: [WebUsage] = []
+}
+
+/// One Claude.ai account's limits as last read (`usage::WebUsage`).
+public struct WebUsage: Codable, Equatable, Identifiable {
+    public var id: String
+    public var label: String
+    public var fiveHour: RateWindow?
+    public var sevenDay: RateWindow?
+    public var updatedMs: Int
+    public var error: String?
 }
 
 /// Another agent's usage limits (today only Codex reports them).
@@ -1119,6 +1159,7 @@ extension UsageSnapshot {
         projects = (try? c.decodeIfPresent([UsageShare].self, forKey: .projects)) ?? []
         summary = (try? c.decodeIfPresent(String.self, forKey: .summary)) ?? ""
         codex = try? c.decodeIfPresent(AgentLimits.self, forKey: .codex)
+        web = (try? c.decodeIfPresent([WebUsage].self, forKey: .web)) ?? []
     }
 }
 

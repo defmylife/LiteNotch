@@ -157,6 +157,54 @@ pub struct UsageSnapshot {
     pub summary: String,
     /// Codex's usage limits, once a reading was found.
     pub codex: Option<AgentLimits>,
+    /// Each Claude.ai account's limits, in the order of the settings.
+    pub web: Vec<WebUsage>,
+}
+
+/// One Claude.ai account's limits as last read.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct WebUsage {
+    pub id: String,
+    pub label: String,
+    pub five_hour: Option<RateWindow>,
+    pub seven_day: Option<RateWindow>,
+    /// When it was read, Unix ms; 0 never.
+    pub updated_ms: u64,
+    /// Why the last reading failed, in the user's words.
+    pub error: Option<String>,
+}
+
+/// Largest answer from claude.ai read.
+pub const MAX_WEB_BODY: usize = 64 * 1024;
+
+/// The two windows from claude.ai's usage answer for an account
+/// (`/api/organizations/{id}/usage`): `five_hour` and `seven_day`, each a
+/// `utilization` percentage and a `resets_at` time. That interface is not
+/// documented; anything else gives none rather than a wrong reading.
+pub fn parse_claude_web(body: &str) -> Option<(Option<RateWindow>, Option<RateWindow>)> {
+    if body.len() > MAX_WEB_BODY {
+        return None;
+    }
+    let v: Value = serde_json::from_str(body).ok()?;
+    let window = |key: &str| -> Option<RateWindow> {
+        let w = v.get(key)?;
+        let used_pct = w
+            .get("utilization")
+            .and_then(Value::as_f64)
+            .and_then(finite_f32)
+            .filter(|u| (0.0..=1000.0).contains(u))?;
+        let resets_at_ms = w
+            .get("resets_at")
+            .and_then(Value::as_str)
+            .and_then(parse_rfc3339_ms);
+        Some(RateWindow {
+            used_pct,
+            resets_at_ms,
+        })
+    };
+    let (five, seven) = (window("five_hour"), window("seven_day"));
+    (five.is_some() || seven.is_some()).then_some((five, seven))
 }
 
 /// Input plus output tokens for one local day.
@@ -1056,6 +1104,35 @@ mod tests {
         assert_eq!(u.snapshot(0), u.snapshot(u64::MAX));
         assert_eq!(u.snapshot(0).week.len(), HISTORY_DAYS);
         assert_eq!(u.snapshot(1), u.snapshot(1));
+    }
+
+    #[test]
+    fn claude_web_usage_is_read_and_anything_else_gives_none() {
+        let body = r#"{"five_hour":{"utilization":42.0,"resets_at":"2023-11-14T22:13:20.5+00:00"},
+            "seven_day":{"utilization":18,"resets_at":null},"seven_day_opus":null}"#;
+        let (five, seven) = parse_claude_web(body).unwrap();
+        let five = five.unwrap();
+        assert_eq!(five.used_pct, 42.0);
+        assert_eq!(five.resets_at_ms, Some(DAY_START + 500));
+        assert_eq!(seven.unwrap().resets_at_ms, None);
+        assert_eq!(parse_claude_web("not json"), None);
+        assert_eq!(
+            parse_claude_web(r#"{"error":{"type":"permission_error"}}"#),
+            None
+        );
+        assert_eq!(
+            parse_claude_web(r#"{"five_hour":{"utilization":-1}}"#),
+            None
+        );
+        assert_eq!(
+            parse_claude_web(r#"{"five_hour":{"utilization":"42"}}"#),
+            None
+        );
+        let huge = format!(
+            r#"{{"five_hour":{{"utilization":1}},"x":"{}"}}"#,
+            "a".repeat(MAX_WEB_BODY)
+        );
+        assert_eq!(parse_claude_web(&huge), None);
     }
 
     #[test]

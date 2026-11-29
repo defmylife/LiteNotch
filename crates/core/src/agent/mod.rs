@@ -217,6 +217,30 @@ pub struct AgentConfig {
     pub usage_gauges: bool,
     /// How each gauge is drawn.
     pub gauge_style: GaugeStyle,
+    /// Claude.ai accounts whose limits LiteNotch reads. Only an id and a
+    /// name are kept here; the session key is in the Keychain, held by the
+    /// shell, and never reaches the core.
+    pub web_accounts: Vec<WebAccount>,
+    /// The account the Claude desktop app is signed in to.
+    pub web_active: Option<String>,
+}
+
+/// A Claude.ai account the user added (Settings › Agents).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WebAccount {
+    /// Made by the shell; `[A-Za-z0-9-]`, 1 to 64 characters.
+    pub id: String,
+    /// The user's own name for it.
+    pub label: String,
+}
+
+/// Most Claude.ai accounts kept.
+pub const MAX_WEB_ACCOUNTS: usize = 8;
+const MAX_WEB_LABEL_CHARS: usize = 40;
+
+/// Whether `id` is a usable account id.
+pub fn valid_web_id(id: &str) -> bool {
+    (1..=64).contains(&id.len()) && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
 }
 
 /// How a usage gauge is drawn in the closed notch.
@@ -240,6 +264,8 @@ impl Default for AgentConfig {
             auto_allow_tools: Vec::new(),
             usage_gauges: true,
             gauge_style: GaugeStyle::Ring,
+            web_accounts: Vec::new(),
+            web_active: None,
         }
     }
 }
@@ -283,6 +309,28 @@ fn clamp_cfg(mut cfg: AgentConfig) -> AgentConfig {
         .approval_timeout_secs
         .clamp(MIN_APPROVAL_TIMEOUT_SECS, MAX_APPROVAL_TIMEOUT_SECS);
     cfg.session_keep_secs = cfg.session_keep_secs.max(cfg.session_ttl_secs);
+    let mut accounts: Vec<WebAccount> = Vec::new();
+    for a in cfg.web_accounts {
+        if valid_web_id(&a.id)
+            && !accounts.iter().any(|b| b.id == a.id)
+            && accounts.len() < MAX_WEB_ACCOUNTS
+        {
+            let label = hooks::truncate_chars(sanitize(&a.label).trim(), MAX_WEB_LABEL_CHARS);
+            accounts.push(WebAccount {
+                label: if label.is_empty() {
+                    "Claude.ai".into()
+                } else {
+                    label
+                },
+                id: a.id,
+            });
+        }
+    }
+    cfg.web_active = cfg
+        .web_active
+        .filter(|id| accounts.iter().any(|a| &a.id == id))
+        .or_else(|| accounts.first().map(|a| a.id.clone()));
+    cfg.web_accounts = accounts;
     cfg
 }
 

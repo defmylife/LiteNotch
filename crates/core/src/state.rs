@@ -29,7 +29,8 @@ use crate::notify::{
 };
 use crate::pomodoro::{Phase, Pomodoro, PomodoroConfig, PomodoroEvent, PomodoroStats, RunState};
 use crate::update::{Release, Update, UpdateView};
-use crate::usage::{local_day_start_ms, Usage, UsageRecord, UsageSnapshot};
+use crate::usage::{local_day_start_ms, RateWindow, Usage, UsageRecord, UsageSnapshot, WebUsage};
+use std::collections::BTreeMap;
 
 mod presentation;
 use presentation::Peek;
@@ -511,6 +512,14 @@ pub enum Command {
     FrontApp {
         bundle_id: Option<String>,
     },
+    /// What claude.ai answered for one of `agent.web_accounts`: the body of
+    /// its usage answer, or why there is none. The session key stays in
+    /// the shell.
+    ClaudeWebUsage {
+        account: String,
+        body: Option<String>,
+        error: Option<String>,
+    },
     /// The user asked whether a newer LiteNotch exists.
     UpdateCheck,
     /// The user answered the questions of a pending `AskUserQuestion`.
@@ -705,6 +714,15 @@ pub struct LimitGauge {
     pub window_mins: u32,
 }
 
+/// One Claude.ai account's last reading (`Command::ClaudeWebUsage`).
+#[derive(Debug, Clone, Default, PartialEq)]
+struct WebReading {
+    five_hour: Option<RateWindow>,
+    seven_day: Option<RateWindow>,
+    updated_ms: u64,
+    error: Option<String>,
+}
+
 /// Bundle ids of the Claude desktop app.
 pub const CLAUDE_APPS: [&str; 1] = ["com.anthropic.claudefordesktop"];
 /// Bundle ids of OpenAI's apps that run Codex (ChatGPT.app ships as
@@ -867,6 +885,8 @@ pub struct Core {
     other_copies: (u32, u32),
     /// Bundle id of the frontmost app, from the shell. Not saved.
     front_app: Option<String>,
+    /// Claude.ai readings by account id. Not saved.
+    web_usage: BTreeMap<String, WebReading>,
     statusline_installed: Option<bool>,
     connectors: Vec<crate::agent::connector::ConnectorView>,
     dirty: bool,
@@ -995,6 +1015,7 @@ impl Core {
             hooks_installed: None,
             other_copies: (0, 0),
             front_app: None,
+            web_usage: BTreeMap::new(),
             statusline_installed: None,
             connectors: Vec::new(),
             dirty: false,
@@ -1455,6 +1476,35 @@ impl Core {
                             .all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-')
                 });
             }
+            Command::ClaudeWebUsage {
+                account,
+                body,
+                error,
+            } => {
+                let known = self
+                    .settings
+                    .agent
+                    .web_accounts
+                    .iter()
+                    .any(|a| a.id == account);
+                if known {
+                    let entry = self.web_usage.entry(account).or_default();
+                    match body.as_deref().and_then(crate::usage::parse_claude_web) {
+                        Some((five, seven)) => {
+                            *entry = WebReading {
+                                five_hour: five,
+                                seven_day: seven,
+                                updated_ms: now,
+                                error: None,
+                            };
+                        }
+                        None => {
+                            let why = error.unwrap_or_else(|| "Unexpected answer".into());
+                            entry.error = Some(truncate_chars(&sanitize(&why), 80));
+                        }
+                    }
+                }
+            }
             Command::AgentSeen { session_id } => {
                 if self.agents.sessions().iter().any(|s| s.id == session_id) {
                     self.notify
@@ -1558,6 +1608,9 @@ impl Core {
         settings.notify = self.notify.config().clone();
         settings.caffeine = self.caffeine.config().clone();
         settings.agent = self.agents.config().clone();
+        let accounts = &settings.agent.web_accounts;
+        self.web_usage
+            .retain(|id, _| accounts.iter().any(|a| &a.id == id));
         settings.calendar = self.calendar.config().clone();
         settings.peek = settings.peek.sanitized();
         self.settings = settings;
@@ -2104,6 +2157,23 @@ impl Core {
                 usage.updated_ms -= usage.updated_ms % 60_000;
                 // The model name comes from outside like any other text shown.
                 usage.model = usage.model.map(|m| truncate_chars(&sanitize(&m), 60));
+                usage.web = self
+                    .settings
+                    .agent
+                    .web_accounts
+                    .iter()
+                    .map(|a| {
+                        let r = self.web_usage.get(&a.id).cloned().unwrap_or_default();
+                        WebUsage {
+                            id: a.id.clone(),
+                            label: a.label.clone(),
+                            five_hour: r.five_hour,
+                            seven_day: r.seven_day,
+                            updated_ms: r.updated_ms - r.updated_ms % 60_000,
+                            error: r.error,
+                        }
+                    })
+                    .collect();
                 usage
             },
             caffeine,
@@ -2349,10 +2419,34 @@ impl Core {
             window_mins: mins,
         };
         let gauges: Vec<LimitGauge> = match agent {
-            Agent::Claude => [(300, &snap.five_hour), (10_080, &snap.seven_day)]
-                .into_iter()
-                .filter_map(|(m, w)| w.as_ref().map(|w| gauge(m, w.used_pct, w.resets_at_ms)))
-                .collect(),
+            Agent::Claude => {
+                // The desktop app: the account it is signed in to (the
+                // active Claude.ai one), else the terminal's status line.
+                // A terminal: the status line first.
+                let desktop = self
+                    .front_app
+                    .as_deref()
+                    .is_some_and(|f| CLAUDE_APPS.contains(&f));
+                let web = self
+                    .settings
+                    .agent
+                    .web_active
+                    .as_ref()
+                    .and_then(|id| self.web_usage.get(id))
+                    .filter(|r| r.five_hour.is_some() || r.seven_day.is_some())
+                    .map(|r| (r.five_hour.clone(), r.seven_day.clone()));
+                let status = (snap.five_hour.is_some() || snap.seven_day.is_some())
+                    .then(|| (snap.five_hour.clone(), snap.seven_day.clone()));
+                let (five, seven) = if desktop {
+                    web.or(status)
+                } else {
+                    status.or(web)
+                }?;
+                [(300, five), (10_080, seven)]
+                    .into_iter()
+                    .filter_map(|(m, w)| w.map(|w| gauge(m, w.used_pct, w.resets_at_ms)))
+                    .collect()
+            }
             Agent::Codex => {
                 let limits = snap.codex.as_ref()?;
                 let mut windows: Vec<_> = [&limits.primary, &limits.secondary]
@@ -5586,5 +5680,113 @@ mod tests {
             Some(ActivityKind::Timer),
             "skipped as the second place"
         );
+    }
+
+    fn web_accounts(c: &mut Core, ids: &[(&str, &str)]) {
+        set(c, |s| {
+            s.agent.web_accounts = ids
+                .iter()
+                .map(|(id, label)| crate::agent::WebAccount {
+                    id: (*id).into(),
+                    label: (*label).into(),
+                })
+                .collect()
+        });
+    }
+
+    fn web_reading(c: &mut Core, account: &str, five: f64, at: u64) {
+        cmd(
+            c,
+            Command::ClaudeWebUsage {
+                account: account.into(),
+                body: Some(
+                    json!({"five_hour":{"utilization":five,"resets_at":"2023-11-15T03:00:00Z"},
+                           "seven_day":{"utilization":10.0,"resets_at":"2023-11-20T00:00:00Z"}})
+                    .to_string(),
+                ),
+                error: None,
+            },
+            at,
+        );
+    }
+
+    #[test]
+    fn web_accounts_are_checked_and_the_first_is_active() {
+        let mut c = core();
+        web_accounts(
+            &mut c,
+            &[
+                ("a-1", " Work\u{202E} "),
+                ("bad id", "x"),
+                ("a-1", "again"),
+                ("b", ""),
+            ],
+        );
+        let a = &c.settings().agent;
+        let kept: Vec<_> = a
+            .web_accounts
+            .iter()
+            .map(|w| (w.id.as_str(), w.label.as_str()))
+            .collect();
+        assert_eq!(kept, [("a-1", "Work\u{FFFD}"), ("b", "Claude.ai")]);
+        assert_eq!(a.web_active.as_deref(), Some("a-1"));
+        set(&mut c, |s| s.agent.web_active = Some("gone".into()));
+        assert_eq!(c.settings().agent.web_active.as_deref(), Some("a-1"));
+    }
+
+    #[test]
+    fn the_desktop_app_shows_its_claude_ai_account_and_a_terminal_its_status_line() {
+        let mut c = core();
+        web_accounts(&mut c, &[("home", "Home"), ("work", "Work")]);
+        set(&mut c, |s| s.agent.web_active = Some("work".into()));
+        claude_limits(&mut c); // the terminal's: 42.4 %
+        web_reading(&mut c, "home", 5.0, T0);
+        web_reading(&mut c, "work", 77.0, T0);
+        front(&mut c, "com.anthropic.claudefordesktop");
+        assert_eq!(c.view(T0).compact.gauges[0].used_pct, 77.0);
+        c.hook(
+            &json!({"hook_event_name":"UserPromptSubmit","session_id":"s1","cwd":"/w",
+                    "litenotch_app":"com.apple.Terminal"})
+            .to_string(),
+            T0,
+        );
+        front(&mut c, "com.apple.Terminal");
+        assert_eq!(c.view(T0).compact.gauges[0].used_pct, 42.4);
+        let v = c.view(T0);
+        let web: Vec<_> = v
+            .usage
+            .web
+            .iter()
+            .map(|w| (w.label.as_str(), w.five_hour.as_ref().map(|f| f.used_pct)))
+            .collect();
+        assert_eq!(web, [("Home", Some(5.0)), ("Work", Some(77.0))]);
+    }
+
+    #[test]
+    fn web_readings_need_a_known_account_and_failures_keep_the_last_numbers() {
+        let mut c = core();
+        web_reading(&mut c, "nobody", 50.0, T0);
+        assert!(c.view(T0).usage.web.is_empty());
+        web_accounts(&mut c, &[("home", "Home")]);
+        web_reading(&mut c, "home", 50.0, T0);
+        cmd(
+            &mut c,
+            Command::ClaudeWebUsage {
+                account: "home".into(),
+                body: None,
+                error: Some("Session key expired\u{0007}".into()),
+            },
+            T0 + 1,
+        );
+        let w = &c.view(T0).usage.web[0];
+        assert_eq!(w.error.as_deref(), Some("Session key expired\u{FFFD}"));
+        assert_eq!(w.five_hour.as_ref().map(|f| f.used_pct), Some(50.0));
+        // The desktop app shows it.
+        front(&mut c, "com.anthropic.claudefordesktop");
+        assert_eq!(c.view(T0).compact.gauges[0].used_pct, 50.0);
+        // Removing the account forgets its numbers.
+        web_accounts(&mut c, &[]);
+        web_accounts(&mut c, &[("home", "Home")]);
+        assert_eq!(c.view(T0).usage.web[0].updated_ms, 0);
     }
 }

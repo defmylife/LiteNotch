@@ -629,13 +629,27 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   picks Claude or Codex (by the session id prefix), and the closed notch
   shows `ActivityKind::Usage` alone: two rings with percentages, the short
   window left and the long one right (`UsageGauge.swift`); `agent.gauge_style`
-  draws a ring with the percentage or a bar (green, amber from 70 %, red from
-  90 %), each with a line for how far the window is toward its reset, moved
+  draws a ring with the percentage or a bar (the accent, red from 90 %), each with a line for how far the window is toward its reset, moved
   once a minute. It ranks after
   a meeting or an event about to start and is never the second place.
   Claude's numbers are the status line's (the terminal's account: the
   desktop app runs no status line), Codex's come from its session log,
   read again when Codex comes to the front. No limits known, no gauges.
+- **Claude.ai accounts** (`agent.web_accounts`, `agent.web_active`, Settings ›
+  Agents; proof of concept, opt-in): the user pastes a claude.ai `sessionKey`
+  cookie per account. The shell keeps it in the Keychain only
+  (`ClaudeWebKeychain`, service `dev.litenotch.claude-web`); it never reaches
+  the core, the settings file or the view model. `ClaudeWeb.fetch` (shell,
+  ephemeral `URLSession`, no cookie store, `claude.ai` only, HTTPS, 64 KB cap)
+  reads `/api/organizations`, then `/api/organizations/{uuid}/usage`, and sends
+  only the body as `claude_web_usage`; `usage::parse_claude_web` reads
+  `five_hour` / `seven_day` (`utilization`, `resets_at`). Undocumented, so it
+  may break. Read when the Claude desktop app comes to the front, at start,
+  on add and on Refresh, at most once a minute per account; never on a timer.
+  The desktop app's gauges use the active account, then the status line; a
+  terminal's the status line, then the active account. Readings are kept in
+  memory only. An ad-hoc build may be asked again for the Keychain item after
+  a rebuild.
 - **Lid choice and battery limit** (`caffeine::CaffeineConfig`): `lid_closed`
   is a saved setting, not an action. Turning keep awake on (`activate` from off)
   brings the lid with it when it is set (`apply_lid`), turning it off takes
@@ -836,7 +850,7 @@ command after changing the core.
 - Tests must not write to the user's real pasteboard, `~/.claude`, or
   `~/Library/Application Support/LiteNotch`; use `store::temp_dir` and the
   `FakePorts` harness in `crates/app/src/runtime.rs`.
-- **The one outgoing request is the update check** (`core::update`,
+- **Outgoing requests: the update check, and claude.ai for accounts the user added** (see Claude.ai accounts; nothing is sent without a pasted key). The update check (`core::update`,
   `platform::update`): `Effect::CheckUpdate` runs `/usr/bin/curl` (HTTPS only,
   10 s, size-limited, a generic user agent, no identifier or version sent) against
   GitHub's releases API for this repository only, from the "Check for updates"

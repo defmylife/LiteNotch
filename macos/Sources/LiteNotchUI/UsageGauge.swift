@@ -30,17 +30,15 @@ struct UsageGauge: View {
 
     private var fraction: Double { min(max(gauge.usedPct / 100, 0), 1) }
 
-    /// The bar: green, amber from 70 %, red from 90 %, when work is about
-    /// to stop. The ring keeps the accent until 90 %.
-    private var barTint: Color { gauge.usedPct >= 90 ? NT.deny : gauge.usedPct >= 70 ? NT.warning : NT.grow }
-    private var ringTint: Color { gauge.usedPct >= 90 ? NT.deny : NT.accentText }
+    /// The accent; red from 90 %, when work is about to stop.
+    private var tint: Color { gauge.usedPct >= 90 ? NT.deny : NT.accentText }
 
     private func ring(_ elapsed: Double?) -> some View {
         HStack(spacing: 4) {
             ZStack {
                 Circle().stroke(NT.text3.opacity(0.45), lineWidth: 2.2)
                 Circle().trim(from: 0, to: fraction)
-                    .stroke(ringTint, style: StrokeStyle(lineWidth: 2.2, lineCap: .round))
+                    .stroke(tint, style: StrokeStyle(lineWidth: 2.2, lineCap: .round))
                     .rotationEffect(.degrees(-90))
                 if let elapsed {
                     Capsule().fill(NT.text1)
@@ -62,7 +60,7 @@ struct UsageGauge: View {
         let w = Self.barWidth
         return ZStack(alignment: .leading) {
             Capsule().fill(NT.text3.opacity(0.35))
-            Capsule().fill(barTint).frame(width: max(fraction > 0 ? 7 : 0, w * fraction))
+            Capsule().fill(tint).frame(width: max(fraction > 0 ? 7 : 0, w * fraction))
             if let elapsed {
                 Capsule().fill(NT.text1)
                     .frame(width: 2, height: 11)

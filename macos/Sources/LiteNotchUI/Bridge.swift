@@ -88,6 +88,8 @@ public enum ShellCommand: Equatable {
     case agentSeen(sessionId: String)
     /// The app now in front, so the closed notch can show its usage gauges.
     case frontApp(bundleId: String?)
+    /// What claude.ai answered for an account: the body, or why none.
+    case claudeWebUsage(account: String, body: String?, error: String?)
     /// Ask whether a newer version exists.
     case updateCheck
     case caffeineToggle
@@ -164,6 +166,8 @@ public enum ShellCommand: Equatable {
         case .calendarRangeClose: return c("calendar_range_close")
         case .agentSeen(let id): return c("agent_seen", ["session_id": id])
         case .frontApp(let id): return c("front_app", ["bundle_id": id ?? NSNull()])
+        case .claudeWebUsage(let account, let body, let error):
+            return c("claude_web_usage", ["account": account, "body": body ?? NSNull(), "error": error ?? NSNull()])
         case .updateCheck: return c("update_check")
         case .agentDecide(let id, let d): return c("agent_decide", ["request_id": id, "decision": d.rawValue])
         case .agentAnswer(let id, let answers): return c("agent_answer", ["request_id": id, "answers": answers])
@@ -275,6 +279,8 @@ public final class SystemColorSampler: ColorSampling {
 /// which tab, its notch size) lives in its `PanelState`.
 public final class AppModel: ObservableObject {
     @Published public private(set) var view: ViewModel?
+    /// Reads Claude.ai accounts' limits (`ClaudeWeb`).
+    public private(set) lazy var claudeWeb = ClaudeWebRefresher(model: self)
     /// True while "show other apps' notifications" is on but LiteNotch has
     /// not been allowed under Privacy & Security › Accessibility.
     @Published public var accessibilityNeeded = false
@@ -654,6 +660,7 @@ public final class PanelState: ObservableObject {
     public var calendarAccess: CalendarAccess { app?.calendarAccess ?? .unknown }
 
     public func send(_ command: ShellCommand) { app?.send(command) }
+    public func refreshClaudeWeb(_ ids: [String], force: Bool = false) { app?.claudeWeb.refresh(ids, force: force) }
 
     public var mode: NotchMode {
         NotchPresentation.mode(expanded: expanded, view: view)

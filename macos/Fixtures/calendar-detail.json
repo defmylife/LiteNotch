@@ -115,7 +115,8 @@
     "models": [],
     "projects": [],
     "summary": "",
-    "codex": null
+    "codex": null,
+    "web": []
   },
   "caffeine": {
     "mode": "off",
@@ -354,7 +355,9 @@
       "session_keep_secs": 43200,
       "auto_allow_tools": [],
       "usage_gauges": true,
-      "gauge_style": "ring"
+      "gauge_style": "ring",
+      "web_accounts": [],
+      "web_active": null
     },
     "analytics": {
       "enabled": true,

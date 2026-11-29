@@ -668,6 +668,7 @@ struct SettingsTab: View {
                     set: { draft.agent.gaugeStyle = $0 }),
                 label: "Gauge style", height: 22)
         }
+        ClaudeWebSettings(agent: $draft.agent, usage: vm.usage.web, model: model)
         toggle(
             "Usage alerts", $draft.general.usageAlerts,
             caption: "A notification when a Claude Code usage limit is close.")

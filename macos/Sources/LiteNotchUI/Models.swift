@@ -391,10 +391,12 @@ public struct AgentConfig: Codable, Equatable {
     public var webAccounts: [WebAccount] = []
     /// The account the Claude desktop app is signed in to.
     public var webActive: String? = nil
+    /// Read the terminal account's limits with Claude Code's saved login.
+    public var oauthUsage: Bool = false
 
     enum CodingKeys: String, CodingKey {
         case enabled, approvalTimeoutSecs, sessionTtlSecs, sessionKeepSecs, autoAllowTools, usageGauges, gaugeStyle
-        case webAccounts, webActive
+        case webAccounts, webActive, oauthUsage
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -408,6 +410,7 @@ public struct AgentConfig: Codable, Equatable {
         try c.encode(gaugeStyle, forKey: .gaugeStyle)
         try c.encode(webAccounts, forKey: .webAccounts)
         try c.encode(webActive, forKey: .webActive)
+        try c.encode(oauthUsage, forKey: .oauthUsage)
     }
 
     public init(from decoder: Decoder) throws {
@@ -421,6 +424,7 @@ public struct AgentConfig: Codable, Equatable {
         gaugeStyle = (try? c.decodeIfPresent(GaugeStyle.self, forKey: .gaugeStyle)) ?? .ring
         webAccounts = (try? c.decodeIfPresent([WebAccount].self, forKey: .webAccounts)) ?? []
         webActive = try? c.decodeIfPresent(String.self, forKey: .webActive)
+        oauthUsage = (try? c.decodeIfPresent(Bool.self, forKey: .oauthUsage)) ?? false
     }
 }
 
@@ -1104,6 +1108,8 @@ public struct UsageSnapshot: Codable, Equatable {
     public var codex: AgentLimits? = nil
     /// Each Claude.ai account's limits, in the order of the settings.
     public var web: [WebUsage] = []
+    /// Claude Code's login read from Anthropic's usage endpoint, when on.
+    public var oauth: WebUsage? = nil
 }
 
 /// One Claude.ai account's limits as last read (`usage::WebUsage`).
@@ -1160,6 +1166,7 @@ extension UsageSnapshot {
         summary = (try? c.decodeIfPresent(String.self, forKey: .summary)) ?? ""
         codex = try? c.decodeIfPresent(AgentLimits.self, forKey: .codex)
         web = (try? c.decodeIfPresent([WebUsage].self, forKey: .web)) ?? []
+        oauth = try? c.decodeIfPresent(WebUsage.self, forKey: .oauth)
     }
 }
 

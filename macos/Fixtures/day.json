@@ -98,7 +98,8 @@
     "projects": [],
     "summary": "",
     "codex": null,
-    "web": []
+    "web": [],
+    "oauth": null
   },
   "caffeine": {
     "mode": "off",
@@ -264,7 +265,8 @@
       "usage_gauges": true,
       "gauge_style": "ring",
       "web_accounts": [],
-      "web_active": null
+      "web_active": null,
+      "oauth_usage": false
     },
     "analytics": {
       "enabled": true,

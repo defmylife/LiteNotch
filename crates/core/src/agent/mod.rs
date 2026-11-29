@@ -223,6 +223,10 @@ pub struct AgentConfig {
     pub web_accounts: Vec<WebAccount>,
     /// The account the Claude desktop app is signed in to.
     pub web_active: Option<String>,
+    /// Fill in the terminal account's limits from Anthropic's usage
+    /// endpoint with Claude Code's saved login (read by the shell, never
+    /// renewed) when the status line has none or old ones. Off by default.
+    pub oauth_usage: bool,
 }
 
 /// A Claude.ai account the user added (Settings › Agents).
@@ -266,6 +270,7 @@ impl Default for AgentConfig {
             gauge_style: GaugeStyle::Ring,
             web_accounts: Vec::new(),
             web_active: None,
+            oauth_usage: false,
         }
     }
 }

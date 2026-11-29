@@ -159,7 +159,13 @@ pub struct UsageSnapshot {
     pub codex: Option<AgentLimits>,
     /// Each Claude.ai account's limits, in the order of the settings.
     pub web: Vec<WebUsage>,
+    /// Claude Code's login read from Anthropic's usage endpoint, when on.
+    pub oauth: Option<WebUsage>,
 }
+
+/// Key the CLI adds to a status line payload: which client ran it
+/// (`cli` or `desktop`, from `CLAUDE_CODE_ENTRYPOINT`).
+pub const SOURCE_KEY: &str = "litenotch_source";
 
 /// One Claude.ai account's limits as last read.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -175,6 +181,27 @@ pub struct WebUsage {
     pub error: Option<String>,
 }
 
+/// A window whose reset time has passed is at 0 %, next reset unknown.
+pub fn reset_if_passed(w: RateWindow, now: u64) -> RateWindow {
+    if w.resets_at_ms.is_some_and(|r| r <= now) {
+        RateWindow {
+            used_pct: 0.0,
+            resets_at_ms: None,
+        }
+    } else {
+        w
+    }
+}
+
+/// The two windows of a status line payload (`rate_limits`), for a client
+/// kept apart from the terminal's (the desktop app's).
+pub fn statusline_windows(json: &str) -> Option<(Option<RateWindow>, Option<RateWindow>)> {
+    let v: Value = serde_json::from_str(json).ok()?;
+    let l = v.get("rate_limits")?;
+    let (five, seven) = (window(l.get("five_hour")), window(l.get("seven_day")));
+    (five.is_some() || seven.is_some()).then_some((five, seven))
+}
+
 /// Largest answer from claude.ai read.
 pub const MAX_WEB_BODY: usize = 64 * 1024;
 
@@ -188,12 +215,16 @@ pub fn parse_claude_web(body: &str) -> Option<(Option<RateWindow>, Option<RateWi
     }
     let v: Value = serde_json::from_str(body).ok()?;
     let window = |key: &str| -> Option<RateWindow> {
-        let w = v.get(key)?;
-        let used_pct = w
-            .get("utilization")
-            .and_then(Value::as_f64)
-            .and_then(finite_f32)
-            .filter(|u| (0.0..=1000.0).contains(u))?;
+        let w = v.get(key).filter(|w| w.is_object())?;
+        // A window that has not started yet (nothing used since its last
+        // reset) comes without a figure: it is at 0 %.
+        let used_pct = match w.get("utilization") {
+            None | Some(Value::Null) => 0.0,
+            Some(u) => u
+                .as_f64()
+                .and_then(finite_f32)
+                .filter(|u| (0.0..=1000.0).contains(u))?,
+        };
         let resets_at_ms = w
             .get("resets_at")
             .and_then(Value::as_str)
@@ -203,7 +234,29 @@ pub fn parse_claude_web(body: &str) -> Option<(Option<RateWindow>, Option<RateWi
             resets_at_ms,
         })
     };
-    let (five, seven) = (window("five_hour"), window("seven_day"));
+    // Newer answers list their meters in `limits` (`kind`, `percent`,
+    // `resets_at`); used where the named windows are missing.
+    let row = |kind: &str| -> Option<RateWindow> {
+        let r = v
+            .get("limits")?
+            .as_array()?
+            .iter()
+            .find(|r| r.get("kind").and_then(Value::as_str) == Some(kind))?;
+        let used_pct = r
+            .get("percent")
+            .and_then(Value::as_f64)
+            .and_then(finite_f32)
+            .filter(|u| (0.0..=1000.0).contains(u))?;
+        Some(RateWindow {
+            used_pct,
+            resets_at_ms: r
+                .get("resets_at")
+                .and_then(Value::as_str)
+                .and_then(parse_rfc3339_ms),
+        })
+    };
+    let five = window("five_hour").or_else(|| row("session"));
+    let seven = window("seven_day").or_else(|| row("weekly_all"));
     (five.is_some() || seven.is_some()).then_some((five, seven))
 }
 
@@ -394,9 +447,20 @@ impl Usage {
         if !v.is_object() {
             return Err(UsageError::NotAnObject);
         }
-        let limits = v.get("rate_limits");
-        self.snap.five_hour = limits.and_then(|l| window(l.get("five_hour")));
-        self.snap.seven_day = limits.and_then(|l| window(l.get("seven_day")));
+        let limits = v.get("rate_limits").filter(|l| l.is_object());
+        // Claude Code leaves a window out once its reset time has passed
+        // (and until the next answer brings a new one): it has reset, so it
+        // is at 0 % with the next reset unknown. A window never seen stays
+        // unknown; no `rate_limits` at all (an API key) clears both.
+        let carry = |prev: Option<RateWindow>, new: Option<RateWindow>| match (limits, new) {
+            (None, _) => None,
+            (_, Some(w)) => Some(w),
+            (Some(_), None) => prev.map(|p| reset_if_passed(p, now)),
+        };
+        let five = limits.and_then(|l| window(l.get("five_hour")));
+        let seven = limits.and_then(|l| window(l.get("seven_day")));
+        self.snap.five_hour = carry(self.snap.five_hour.take(), five);
+        self.snap.seven_day = carry(self.snap.seven_day.take(), seven);
         self.snap.session_cost_usd = v.pointer("/cost/total_cost_usd").and_then(Value::as_f64);
         self.snap.context_pct = v
             .pointer("/context_window/used_percentage")
@@ -1115,6 +1179,18 @@ mod tests {
         assert_eq!(five.used_pct, 42.0);
         assert_eq!(five.resets_at_ms, Some(DAY_START + 500));
         assert_eq!(seven.unwrap().resets_at_ms, None);
+        // A window not started yet is at 0 %; newer answers' `limits` rows.
+        let (five, seven) = parse_claude_web(
+            r#"{"five_hour":{"utilization":null,"resets_at":null},
+                "limits":[{"kind":"weekly_all","group":"weekly","percent":50,"resets_at":"2023-11-14T22:13:20Z"}]}"#,
+        )
+        .unwrap();
+        assert_eq!(five.unwrap().used_pct, 0.0);
+        assert_eq!(seven.unwrap().resets_at_ms, Some(DAY_START));
+        let (five, _) =
+            parse_claude_web(r#"{"limits":[{"kind":"session","percent":37.5,"resets_at":null}]}"#)
+                .unwrap();
+        assert_eq!(five.unwrap().used_pct, 37.5);
         assert_eq!(parse_claude_web("not json"), None);
         assert_eq!(
             parse_claude_web(r#"{"error":{"type":"permission_error"}}"#),

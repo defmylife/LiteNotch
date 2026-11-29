@@ -668,6 +668,13 @@ struct SettingsTab: View {
                     set: { draft.agent.gaugeStyle = $0 }),
                 label: "Gauge style", height: 22)
         }
+        toggle(
+            "Limits from Claude Code\u{2019}s login", $draft.agent.oauthUsage,
+            caption: ClaudeWebText.oauthCaption(vm.usage.oauth))
+        .onChange(of: draft.agent.oauthUsage) { _, on in
+            // After the settings reach the core, or it ignores the answer.
+            if on { DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { model.refreshClaudeCodeLogin() } }
+        }
         ClaudeWebSettings(agent: $draft.agent, usage: vm.usage.web, model: model)
         toggle(
             "Usage alerts", $draft.general.usageAlerts,

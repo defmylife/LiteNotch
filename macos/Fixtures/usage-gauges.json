@@ -58,18 +58,12 @@
     "connectors": []
   },
   "usage": {
-    "five_hour": {
-      "used_pct": 42.0,
-      "resets_at_ms": 1794407200000
-    },
-    "seven_day": {
-      "used_pct": 72.0,
-      "resets_at_ms": 1794700000000
-    },
+    "five_hour": null,
+    "seven_day": null,
     "session_cost_usd": null,
     "context_pct": null,
     "model": null,
-    "updated_ms": 1794399960000,
+    "updated_ms": 0,
     "today": {
       "input": 0,
       "output": 0,
@@ -118,7 +112,8 @@
     "projects": [],
     "summary": "",
     "codex": null,
-    "web": []
+    "web": [],
+    "oauth": null
   },
   "caffeine": {
     "mode": "off",
@@ -275,7 +270,8 @@
       "usage_gauges": true,
       "gauge_style": "ring",
       "web_accounts": [],
-      "web_active": null
+      "web_active": null,
+      "oauth_usage": false
     },
     "analytics": {
       "enabled": true,

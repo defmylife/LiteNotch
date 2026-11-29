@@ -376,7 +376,7 @@ fn main() {
     let mut c = Core::default();
     c.apply(
         Input::Statusline(
-            json!({"rate_limits":{
+            json!({"litenotch_source":"desktop","rate_limits":{
                 "five_hour":{"used_percentage":42.0,"resets_at":T0 / 1000 + 7_200},
                 "seven_day":{"used_percentage":72.0,"resets_at":T0 / 1000 + 300_000}}})
             .to_string(),
@@ -400,7 +400,7 @@ fn main() {
     );
     for input in [
         Input::Statusline(
-            json!({"rate_limits":{
+            json!({"litenotch_source":"desktop","rate_limits":{
                 "five_hour":{"used_percentage":42.0,"resets_at":T0 / 1000 + 7_200},
                 "seven_day":{"used_percentage":72.0,"resets_at":T0 / 1000 + 300_000}}})
             .to_string(),

@@ -13,6 +13,7 @@ use std::time::Duration;
 use litenotch_core::agent::connector::{self, Agent};
 use litenotch_core::ipc::{self, Request, Response, MAX_REQUEST_BYTES};
 use litenotch_core::notify::Priority;
+use litenotch_core::usage::SOURCE_KEY;
 use litenotch_files::hooks_file::{self, AgentDirs};
 use serde_json::Value;
 
@@ -57,6 +58,10 @@ pub struct Env {
     /// The terminal device this process runs on (`ttys003`), so the notch
     /// can bring that window forward and not just the app.
     pub tty: Option<String>,
+    /// `CLAUDE_CODE_ENTRYPOINT`: which Claude Code client ran this
+    /// (`claude-desktop` for the desktop app), whose account may differ
+    /// from the terminal's.
+    pub entrypoint: Option<String>,
 }
 
 impl Env {
@@ -77,6 +82,9 @@ impl Env {
                 .ok()
                 .filter(|s| !s.is_empty()),
             tty: controlling_tty(),
+            entrypoint: std::env::var("CLAUDE_CODE_ENTRYPOINT")
+                .ok()
+                .filter(|s| !s.is_empty()),
         }
     }
 
@@ -309,8 +317,20 @@ fn statusline(env: &Env, rest: &[&str], stdin: &mut dyn Read, stdout: &mut dyn W
     let _ = stdin
         .take(MAX_REQUEST_BYTES as u64)
         .read_to_string(&mut input);
+    let source = if env.entrypoint.as_deref() == Some("claude-desktop") {
+        "desktop"
+    } else {
+        "cli"
+    };
     let ours = serde_json::from_str::<Value>(&input)
         .ok()
+        .map(|mut payload| {
+            // Only this process names its client, never the payload itself.
+            if let Some(obj) = payload.as_object_mut() {
+                obj.insert(SOURCE_KEY.into(), Value::String(source.into()));
+            }
+            payload
+        })
         .and_then(|payload| exchange(env, &Request::Statusline { payload }, QUICK_WAIT).ok())
         .and_then(|response| match response {
             Response::Statusline { text } if !text.is_empty() => Some(text),

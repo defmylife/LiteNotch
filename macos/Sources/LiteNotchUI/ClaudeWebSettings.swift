@@ -103,6 +103,12 @@ enum ClaudeWebText {
     static let intro = "Reads each account\u{2019}s 5-hour and weekly limits from claude.ai with its session key (the sessionKey cookie), kept in the Keychain. Read when you come to the Claude app, never on a timer. claude.ai\u{2019}s own interface, not documented: it may stop working."
     static let badKey = "That does not look like a session key. Paste the value of the sessionKey cookie."
 
+    static func oauthCaption(_ r: WebUsage?) -> String {
+        let what = "The terminal account\u{2019}s 5-hour and weekly limits from Anthropic, read with Claude Code\u{2019}s saved login (never renewed) when the status line has none. Not documented: it may stop working."
+        guard let r else { return what }
+        return status(r)
+    }
+
     static func status(_ r: WebUsage?) -> String {
         guard let r else { return "Not read yet" }
         if let e = r.error { return e }

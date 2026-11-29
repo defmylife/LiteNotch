@@ -646,8 +646,26 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   `five_hour` / `seven_day` (`utilization`, `resets_at`). Undocumented, so it
   may break. Read when the Claude desktop app comes to the front, at start,
   on add and on Refresh, at most once a minute per account; never on a timer.
-  The desktop app's gauges use the active account, then the status line; a
-  terminal's the status line, then the active account. Readings are kept in
+  `parse_claude_web` also reads the newer `limits[]` rows (`kind` `session` /
+  `weekly_all`, `percent`) and takes a window with no figure as 0 % (not
+  started). Sources never lend numbers to another account: the desktop app's
+  gauges use the active Claude.ai account, then the desktop's own status line
+  (the CLI marks each status line `litenotch_source` from
+  `CLAUDE_CODE_ENTRYPOINT`); a terminal's use its status line and the Claude
+  Code login reading, the newer first per window.
+- **Claude Code login reading** (`agent.oauth_usage`, off by default): the
+  shell reads Claude Code's token from Keychain item `Claude Code-credentials`
+  with `/usr/bin/security` (macOS asks about `security`, not each build),
+  calls `api.anthropic.com/api/oauth/usage` (`anthropic-beta:
+  oauth-2025-04-20`) and sends only the body (`claude_oauth_usage`). Never
+  renews the token (refresh tokens are single-use; renewing would sign Claude
+  Code out); an expired one waits for Claude Code. When a terminal running a
+  Claude Code session comes to the front and the status line lacks a current
+  reading from the last 3 minutes; at most every 3 minutes; after a 429 at
+  least 5 minutes, doubling to 30, whatever `Retry-After` says.
+- **Status line windows past their reset**: Claude Code leaves a window out
+  once its `resets_at` passes; `Usage::on_statusline` keeps it as 0 % with the
+  next reset unknown instead of losing it. Readings are kept in
   memory only. An ad-hoc build may be asked again for the Keychain item after
   a rebuild.
 - **Lid choice and battery limit** (`caffeine::CaffeineConfig`): `lid_closed`
@@ -850,7 +868,7 @@ command after changing the core.
 - Tests must not write to the user's real pasteboard, `~/.claude`, or
   `~/Library/Application Support/LiteNotch`; use `store::temp_dir` and the
   `FakePorts` harness in `crates/app/src/runtime.rs`.
-- **Outgoing requests: the update check, and claude.ai for accounts the user added** (see Claude.ai accounts; nothing is sent without a pasted key). The update check (`core::update`,
+- **Outgoing requests: the update check, claude.ai for accounts the user added, and api.anthropic.com when the Claude Code login reading is on** (see those notes; both are opt-in). The update check (`core::update`,
   `platform::update`): `Effect::CheckUpdate` runs `/usr/bin/curl` (HTTPS only,
   10 s, size-limited, a generic user agent, no identifier or version sent) against
   GitHub's releases API for this repository only, from the "Check for updates"

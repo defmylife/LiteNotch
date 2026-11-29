@@ -90,6 +90,8 @@ public enum ShellCommand: Equatable {
     case frontApp(bundleId: String?)
     /// What claude.ai answered for an account: the body, or why none.
     case claudeWebUsage(account: String, body: String?, error: String?)
+    /// What Anthropic's usage endpoint answered for Claude Code's login.
+    case claudeOauthUsage(body: String?, error: String?)
     /// Ask whether a newer version exists.
     case updateCheck
     case caffeineToggle
@@ -168,6 +170,8 @@ public enum ShellCommand: Equatable {
         case .frontApp(let id): return c("front_app", ["bundle_id": id ?? NSNull()])
         case .claudeWebUsage(let account, let body, let error):
             return c("claude_web_usage", ["account": account, "body": body ?? NSNull(), "error": error ?? NSNull()])
+        case .claudeOauthUsage(let body, let error):
+            return c("claude_oauth_usage", ["body": body ?? NSNull(), "error": error ?? NSNull()])
         case .updateCheck: return c("update_check")
         case .agentDecide(let id, let d): return c("agent_decide", ["request_id": id, "decision": d.rawValue])
         case .agentAnswer(let id, let answers): return c("agent_answer", ["request_id": id, "answers": answers])
@@ -661,6 +665,7 @@ public final class PanelState: ObservableObject {
 
     public func send(_ command: ShellCommand) { app?.send(command) }
     public func refreshClaudeWeb(_ ids: [String], force: Bool = false) { app?.claudeWeb.refresh(ids, force: force) }
+    public func refreshClaudeCodeLogin() { app?.claudeWeb.refreshOAuth(force: true) }
 
     public var mode: NotchMode {
         NotchPresentation.mode(expanded: expanded, view: view)

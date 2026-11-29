@@ -69,7 +69,7 @@ public final class AgentAttentionObserver {
         ) { [weak self] note in
             let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
             self?.model?.send(.frontApp(bundleId: app?.bundleIdentifier))
-            if app?.bundleIdentifier == "com.anthropic.claudefordesktop" { self?.model?.claudeWeb.refreshActive() }
+            self?.model?.claudeWeb.appCameForward(app?.bundleIdentifier)
             self?.cameForward(app?.bundleIdentifier)
         }
         model.send(.frontApp(bundleId: frontmost()))

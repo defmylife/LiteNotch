@@ -312,7 +312,9 @@ struct ClosedActivityView: View {
         case .body:
             BodyIcon(compact: compact)
         case .usage:
-            if let g = compact.gauges.first { UsageGauge(gauge: g) }
+            // Left is always the short window: a window not reported is
+            // left out, never drawn in the other one's place.
+            if let g = compact.gauges.first(where: { $0.windowMins < 1440 }) { UsageGauge(gauge: g) }
         case .approval:
             Circle().fill(NT.accentText).frame(width: 9, height: 9)
         case .banner:
@@ -411,7 +413,7 @@ struct ClosedActivityView: View {
         case .body:
             BodyPercent(compact: compact)
         case .usage:
-            if compact.gauges.count > 1 { UsageGauge(gauge: compact.gauges[1]) }
+            if let g = compact.gauges.first(where: { $0.windowMins >= 1440 }) { UsageGauge(gauge: g) }
         case .idle, .unknown:
             EmptyView()
         }

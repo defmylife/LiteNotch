@@ -68,7 +68,11 @@ final class ClosedSpaceTests: XCTestCase {
             // Both limits full: the widest percentages.
             CompactView(
                 kind: .usage, title: "Claude", value: "", endsAtMs: nil, totalSecs: nil, count: 0,
-                gauges: [LimitGauge(label: "5h", usedPct: 100), LimitGauge(label: "7d", usedPct: 100)]),
+                gauges: [LimitGauge(label: "5h", usedPct: 100), LimitGauge(label: "7d", usedPct: 100, windowMins: 10_080)]),
+            // Only the week reported: it keeps the right side.
+            CompactView(
+                kind: .usage, title: "Claude", value: "", endsAtMs: nil, totalSecs: nil, count: 0,
+                gauges: [LimitGauge(label: "7d", usedPct: 100, windowMins: 10_080)]),
         ]
     }
 

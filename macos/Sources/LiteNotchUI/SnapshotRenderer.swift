@@ -45,6 +45,20 @@ public enum SnapshotRenderer {
                 // Without a notch: one row, no gap in the middle.
                 try add("notchless-\(name)-closed", vm, expanded: false, notchless: true)
             }
+            if name.hasPrefix("peek-") {
+                // Every peek in all four layouts, with and without the
+                // waiting dot: each shape should fit its own line.
+                var island = vm
+                island.settings.appearance.notchStyle = .island
+                for (style, v) in [("", vm), ("island-", island)] {
+                    var dotted = v
+                    dotted.waiting = true
+                    for (dot, w) in [("", v), ("-dot", dotted)] {
+                        try add("sample-\(style)\(name)\(dot)-closed", w, expanded: false)
+                        try add("sample-\(style)notchless-\(name)\(dot)-closed", w, expanded: false, notchless: true)
+                    }
+                }
+            }
             if ["idle", "pomodoro", "media", "banner", "pair"].contains(name) {
                 // The island style, with a notch and on a 24 pt menu bar without one.
                 var island = vm

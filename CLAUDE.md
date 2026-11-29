@@ -337,7 +337,7 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   cannot turn white.
   `appearance.shrink` (Settings › General › Shrink, also only without a notch):
   Off (default), WhenEmpty (nothing to show and no waiting dot) or Always
-  (except during a peek) turns the closed shape into a 120 x 8 pt strip
+  (except during a peek, or while the usage gauges show) turns the closed shape into a 120 x 8 pt strip
   flush with the top edge, in either style (`NotchLayout.minimized`,
   decided by `NotchLayout.shrinks`). With a hardware notch only Always
   is offered and it means "nothing beside the notch while closed": the

@@ -415,7 +415,9 @@ public struct NotchLayout: Equatable {
     public static func shrinks(_ shrink: ShrinkChoice, content: ClosedContent, peek: Bool, hasNotch: Bool) -> Bool {
         switch shrink {
         case .whenEmpty: return !hasNotch && content.isEmpty
-        case .always: return !peek
+        // The usage gauges (shown only with "Limits in the notch" on) are
+        // asked for like a peek: the user turned them on to see them.
+        case .always: return !peek && content.primary?.kind != .usage
         case .off, .unknown: return false
         }
     }

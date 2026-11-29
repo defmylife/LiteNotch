@@ -634,6 +634,11 @@ final class GeometryTests: XCTestCase {
         XCTAssertFalse(shrinks(.whenEmpty, dot), "the waiting dot is something to show")
         XCTAssertTrue(shrinks(.always, timer))
         XCTAssertFalse(shrinks(.always, timer, peek: true), "a peek still shows")
+        let gauges = ClosedContent(primary: CompactView(
+            kind: .usage, title: "Claude", value: "", endsAtMs: nil, totalSecs: nil, count: 0,
+            gauges: [LimitGauge(label: "5h", usedPct: 40)]))
+        XCTAssertFalse(shrinks(.always, gauges), "limits turned on still show")
+        XCTAssertFalse(shrinks(.always, gauges, notch: true))
         XCTAssertTrue(shrinks(.always, timer, notch: true), "beside a notch: nothing at its sides")
         XCTAssertFalse(shrinks(.whenEmpty, empty, notch: true), "an empty notch already is just the notch")
         XCTAssertFalse(shrinks(.unknown, empty))

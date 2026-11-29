@@ -11,14 +11,23 @@ while let i = args.firstIndex(where: { $0.hasPrefix("-Apple") }) {
 // `--previews` writes the README's frame sequences instead (scripts/previews.sh).
 let previews = args.count > 1 && args[1] == "--previews"
 if previews { args.remove(at: 1) }
+// `--samples <pattern,...>` writes before/after sheet samples (scripts/sample-sheet.py).
+var samples: [String]? = nil
+if args.count > 2 && args[1] == "--samples" {
+    samples = args[2].split(separator: ",").map(String.init)
+    args.removeSubrange(1...2)
+}
 guard args.count == 3 else {
-    FileHandle.standardError.write(Data("usage: LiteNotchSnapshot [--previews] <fixtures-dir> <out-dir>\n".utf8))
+    FileHandle.standardError.write(Data("usage: LiteNotchSnapshot [--previews | --samples <pattern,...>] <fixtures-dir> <out-dir>\n".utf8))
     exit(2)
 }
 do {
     let written = try MainActor.assumeIsolated {
         let fixtures = URL(fileURLWithPath: args[1])
         let out = URL(fileURLWithPath: args[2])
+        if let samples {
+            return try SampleRenderer.renderAll(fixturesDir: fixtures, outDir: out, only: samples)
+        }
         return previews
             ? try PreviewRenderer.renderAll(fixturesDir: fixtures, outDir: out)
             : try SnapshotRenderer.renderAll(fixturesDir: fixtures, outDir: out)

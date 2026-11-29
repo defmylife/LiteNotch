@@ -41,6 +41,12 @@ open dist/LiteNotch.app
 Run one Rust test: `cargo test -p litenotch-core state::tests::<name>`.
 Regenerate the shell's fixtures after changing the view model:
 `cargo run -p litenotch-core --example fixtures -- macos/Fixtures`.
+Before/after PNG sheets of the closed notch (any fixture, the four layouts,
+with and without the dot): `scripts/sample-sheet.py --out <dir>` (defaults:
+peeks, `origin/main` vs the working tree; `--refs`, `--only`, `--layouts`,
+`--dot`, `--crop`). It runs `LiteNotchSnapshot --samples`
+(`SampleRenderer`) in a worktree per ref. The project skill `.claude/skills/sample-sheet` says
+which flags fit which request; extend the script rather than rewriting it.
 Drive the real runtime without the UI (end-to-end checks of hooks/CLI):
 `cargo run -p litenotch-app --example headless -- /tmp/ln-e2e allow`, then
 `LITENOTCH_SOCKET=/tmp/ln-e2e/litenotch.sock target/debug/litenotch status`.
@@ -136,13 +142,16 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   each of its own width (an agent's lone icon beside the stretch gauge had
   the gauge's room, mostly empty), and day progress or a gauge alone, whose
   icon and percent are both on the left, gets a right side of just its
-  padding. One activity otherwise keeps equal wings (the time-left peek
-  too: short, always the same width); music
+  padding. The time-left peek is fitted too, its text side sized for
+  `00:00 left` (`timeLeftWidth`) so it does not twitch as the digits
+  change (plus the dot's room when it is on). One activity otherwise keeps equal wings; music
   playing, Attached beside a notch, keeps the artwork and the equaliser
   as far from the outer ends as the artwork is from the bottom
   (`NotchLayout.mediaEdge`, 6 pt on a 32 pt notch; 12 pt looked wider than
   the space below) and 8 pt from the camera. Checked in
-  the running app by the user with a demo of every peek and banner.
+  the running app by the user with a demo of every peek and banner. The
+  README previews draw the camera housing as a dashed outline
+  (`NotchOutline`, previews only, not the test snapshots).
   Three wellbeing peeks (`ActivityKind::Nudge`), each with an Off choice
   (the eye break and the gauges in Settings › Day, the line after a break in Settings › Timer). The eye break and the gauges both count screen time only
   (`Core::is_away`: the shell's `screen_away` or `lid_shut`, which is the lid

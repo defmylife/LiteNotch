@@ -45,20 +45,6 @@ public enum SnapshotRenderer {
                 // Without a notch: one row, no gap in the middle.
                 try add("notchless-\(name)-closed", vm, expanded: false, notchless: true)
             }
-            if name.hasPrefix("peek-") {
-                // Every peek in all four layouts, with and without the
-                // waiting dot: each shape should fit its own line.
-                var island = vm
-                island.settings.appearance.notchStyle = .island
-                for (style, v) in [("", vm), ("island-", island)] {
-                    var dotted = v
-                    dotted.waiting = true
-                    for (dot, w) in [("", v), ("-dot", dotted)] {
-                        try add("sample-\(style)\(name)\(dot)-closed", w, expanded: false)
-                        try add("sample-\(style)notchless-\(name)\(dot)-closed", w, expanded: false, notchless: true)
-                    }
-                }
-            }
             if ["idle", "pomodoro", "media", "banner", "pair"].contains(name) {
                 // The island style, with a notch and on a 24 pt menu bar without one.
                 var island = vm
@@ -486,6 +472,13 @@ public enum SnapshotRenderer {
             .environment(\.marqueeShift, marqueeShift)
             // Laid out at its real size, then enlarged from the top edge.
             .frame(width: size.width / zoom, height: size.height / zoom, alignment: .top)
+            // README previews: where the camera housing sits, so the shape
+            // can be read against the real notch.
+            .overlay(alignment: .top) {
+                if backdrop && model.primary.hasNotch {
+                    NotchOutline().frame(width: model.primary.notch.width, height: model.primary.notch.height)
+                }
+            }
             .scaleEffect(zoom, anchor: .top)
             .frame(width: size.width, height: size.height, alignment: .top)
             .background(backdrop ? AnyView(PreviewRenderer.backdrop) : AnyView(Color(white: 0.5)))
@@ -496,5 +489,15 @@ public enum SnapshotRenderer {
         guard let data = rep.representation(using: .png, properties: [:]) else { return nil }
         try data.write(to: url)
         return url
+    }
+}
+
+/// The hardware notch drawn as a dashed outline over a preview.
+struct NotchOutline: View {
+    var body: some View {
+        UnevenRoundedRectangle(bottomLeadingRadius: 9, bottomTrailingRadius: 9, style: .continuous)
+            .stroke(Color.white.opacity(0.55), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
+            .padding(.horizontal, 0.5)
+            .allowsHitTesting(false)
     }
 }

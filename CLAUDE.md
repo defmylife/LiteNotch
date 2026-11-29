@@ -660,7 +660,7 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   (Chromium: `v10`, AES-128-CBC, key PBKDF2-SHA1 of the Keychain item
   `Claude Safe Storage` read with `/usr/bin/security`, salt `saltysalt`,
   1003 rounds; database version 24+ prefixes 32 bytes of domain hash), at
-  each reading, read-only (`immutable=1`), nothing stored
+  each reading, read-only (`immutable=1`), nothing stored. Both requests refuse redirects (`NoRedirects`), so a key never follows one to another host
   (`ClaudeAppSignIn.swift`). It follows the account the app is signed in to
   and asks that organization first.
 - **Claude Code login reading** (`agent.oauth_usage`, off by default): the

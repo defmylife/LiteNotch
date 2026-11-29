@@ -110,4 +110,16 @@ final class ClaudeWebTests: XCTestCase {
         XCTAssertNil(ClaudeAppSignIn.decrypt(old, password: "wrong", version: 23))
         XCTAssertNil(ClaudeAppSignIn.decrypt(Data("v11xx".utf8), password: "pw", version: 24))
     }
+
+    func testRequestsCarryingAKeyNeverFollowARedirect() throws {
+        let delegate = try XCTUnwrap(ClaudeWeb.session.delegate as? NoRedirects)
+        let from = try XCTUnwrap(URL(string: "https://claude.ai/api/organizations"))
+        let response = try XCTUnwrap(HTTPURLResponse(url: from, statusCode: 302, httpVersion: nil, headerFields: nil))
+        var followed: URLRequest? = URLRequest(url: from)
+        delegate.urlSession(
+            ClaudeWeb.session, task: ClaudeWeb.session.dataTask(with: from), willPerformHTTPRedirection: response,
+            newRequest: URLRequest(url: try XCTUnwrap(URL(string: "https://elsewhere.example/steal"))),
+            completionHandler: { followed = $0 })
+        XCTAssertNil(followed)
+    }
 }

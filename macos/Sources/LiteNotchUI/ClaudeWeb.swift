@@ -45,7 +45,7 @@ public enum ClaudeWeb {
         c.urlCache = nil
         c.timeoutIntervalForRequest = 10
         c.timeoutIntervalForResource = 20
-        return URLSession(configuration: c)
+        return URLSession(configuration: c, delegate: NoRedirects(), delegateQueue: nil)
     }()
 
     private static func get(_ path: String, key: String) async -> (Int, Data)? {
@@ -83,6 +83,19 @@ public enum ClaudeWeb {
             }
         }
         return (nil, "No usage limits on this account")
+    }
+}
+
+/// Refuses every redirect. The requests carry a session key or a token in
+/// their headers; following a redirect could send it to another host before
+/// the answer's host is checked. A redirect is returned as the answer
+/// instead, and its status is reported as an error.
+final class NoRedirects: NSObject, URLSessionTaskDelegate {
+    func urlSession(
+        _ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+        newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void
+    ) {
+        completionHandler(nil)
     }
 }
 

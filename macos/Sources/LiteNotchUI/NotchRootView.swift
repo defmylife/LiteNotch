@@ -113,6 +113,7 @@ public struct NotchRootView: View {
                     .environment(\.colorScheme, closedScheme)
                     .environment(\.dayIcons, model.view?.settings.day.icons ?? .sun)
                     .environment(\.dayMotion, model.view?.settings.day.motion ?? false)
+                    .environment(\.gaugeStyle, model.view?.settings.agent.gaugeStyle ?? .ring)
                     .transition(.opacity)
                 }
             case .toast:

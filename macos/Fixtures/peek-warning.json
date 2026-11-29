@@ -459,7 +459,8 @@
       "session_ttl_secs": 1800,
       "session_keep_secs": 43200,
       "auto_allow_tools": [],
-      "usage_gauges": true
+      "usage_gauges": true,
+      "gauge_style": "ring"
     },
     "analytics": {
       "enabled": true,

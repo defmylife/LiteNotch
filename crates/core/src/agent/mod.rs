@@ -215,6 +215,19 @@ pub struct AgentConfig {
     /// While Claude or Codex is in front, the closed notch shows its 5-hour
     /// and weekly limits as two gauges.
     pub usage_gauges: bool,
+    /// How each gauge is drawn.
+    pub gauge_style: GaugeStyle,
+}
+
+/// How a usage gauge is drawn in the closed notch.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum GaugeStyle {
+    /// A ring and the percentage.
+    #[default]
+    Ring,
+    /// A bar, with a line where the window's time has got to.
+    Bar,
 }
 
 impl Default for AgentConfig {
@@ -226,6 +239,7 @@ impl Default for AgentConfig {
             session_keep_secs: 12 * 3600,
             auto_allow_tools: Vec::new(),
             usage_gauges: true,
+            gauge_style: GaugeStyle::Ring,
         }
     }
 }

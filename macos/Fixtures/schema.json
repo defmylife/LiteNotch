@@ -53,6 +53,10 @@
       "sun",
       "tree"
     ],
+    "gauge_style": [
+      "ring",
+      "bar"
+    ],
     "home_card": [
       "media",
       "day",

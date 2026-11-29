@@ -389,7 +389,30 @@ fn main() {
         }),
         T0,
     );
+    let mut bar = Core::default();
+    let mut settings = bar.settings().clone();
+    settings.agent.gauge_style = litenotch_core::agent::GaugeStyle::Bar;
+    bar.apply(
+        Input::Command(Command::SetSettings {
+            settings: Box::new(settings),
+        }),
+        T0,
+    );
+    for input in [
+        Input::Statusline(
+            json!({"rate_limits":{
+                "five_hour":{"used_percentage":42.0,"resets_at":T0 / 1000 + 7_200},
+                "seven_day":{"used_percentage":72.0,"resets_at":T0 / 1000 + 300_000}}})
+            .to_string(),
+        ),
+        Input::Command(Command::FrontApp {
+            bundle_id: Some("com.anthropic.claudefordesktop".into()),
+        }),
+    ] {
+        bar.apply(input, T0);
+    }
     out.push(("usage-gauges", c));
+    out.push(("usage-gauges-bar", bar));
 
     let mut views: Vec<(&str, ViewModel)> = out
         .into_iter()

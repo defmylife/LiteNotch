@@ -660,6 +660,14 @@ struct SettingsTab: View {
         toggle(
             "Usage gauges in the notch", $draft.agent.usageGauges,
             caption: "While Claude or Codex is in front, the closed notch shows its 5-hour and weekly limits.")
+        row("Gauge", caption: "The white line shows how far the window is toward its reset.") {
+            SegmentedPill(
+                options: [(GaugeStyle.ring, "Ring"), (GaugeStyle.bar, "Bar")],
+                selection: Binding(
+                    get: { draft.agent.gaugeStyle == .bar ? .bar : .ring },
+                    set: { draft.agent.gaugeStyle = $0 }),
+                label: "Gauge style", height: 22)
+        }
         toggle(
             "Usage alerts", $draft.general.usageAlerts,
             caption: "A notification when a Claude Code usage limit is close.")

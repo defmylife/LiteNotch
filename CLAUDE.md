@@ -628,7 +628,10 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   or an app hosting a live session (its `litenotch_app`), `Core::gauge_agent`
   picks Claude or Codex (by the session id prefix), and the closed notch
   shows `ActivityKind::Usage` alone: two rings with percentages, the short
-  window left and the long one right (`UsageGauge.swift`). It ranks after
+  window left and the long one right (`UsageGauge.swift`); `agent.gauge_style`
+  draws a ring with the percentage or a bar (green, amber from 70 %, red from
+  90 %), each with a line for how far the window is toward its reset, moved
+  once a minute. It ranks after
   a meeting or an event about to start and is never the second place.
   Claude's numbers are the status line's (the terminal's account: the
   desktop app runs no status line), Codex's come from its session log,

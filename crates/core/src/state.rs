@@ -701,6 +701,8 @@ pub struct LimitGauge {
     /// 0 to 100; 0 once the window has reset.
     pub used_pct: f32,
     pub resets_at_ms: Option<u64>,
+    /// The window's length, so the shell can mark how far through it is.
+    pub window_mins: u32,
 }
 
 /// Bundle ids of the Claude desktop app.
@@ -2343,7 +2345,8 @@ impl Core {
             } else {
                 used.clamp(0.0, 100.0)
             },
-            resets_at_ms: resets,
+            resets_at_ms: resets.filter(|r| *r > now),
+            window_mins: mins,
         };
         let gauges: Vec<LimitGauge> = match agent {
             Agent::Claude => [(300, &snap.five_hour), (10_080, &snap.seven_day)]
@@ -5549,6 +5552,11 @@ mod tests {
             .collect();
         // The 5-hour window has reset since Codex last wrote it.
         assert_eq!(g, [("5h", 0.0), ("7d", 60.0)]);
+        assert_eq!(
+            v.compact.gauges[0].resets_at_ms, None,
+            "a reset already passed"
+        );
+        assert_eq!(v.compact.gauges[1].window_mins, 10_080);
         session(&mut c, "gemini:s3", T0 + 20);
         assert_eq!(c.gauge_agent(), None, "Gemini keeps no limits");
     }

@@ -386,9 +386,10 @@ public struct AgentConfig: Codable, Equatable {
     /// Two gauges (5 hours, a week) in the closed notch while Claude or
     /// Codex is in front.
     public var usageGauges: Bool = true
+    public var gaugeStyle: GaugeStyle = .ring
 
     enum CodingKeys: String, CodingKey {
-        case enabled, approvalTimeoutSecs, sessionTtlSecs, sessionKeepSecs, autoAllowTools, usageGauges
+        case enabled, approvalTimeoutSecs, sessionTtlSecs, sessionKeepSecs, autoAllowTools, usageGauges, gaugeStyle
     }
 
     public init(from decoder: Decoder) throws {
@@ -399,7 +400,15 @@ public struct AgentConfig: Codable, Equatable {
         sessionKeepSecs = try c.decode(Int.self, forKey: .sessionKeepSecs)
         autoAllowTools = try c.decode([String].self, forKey: .autoAllowTools)
         usageGauges = try c.decodeIfPresent(Bool.self, forKey: .usageGauges) ?? true
+        gaugeStyle = (try? c.decodeIfPresent(GaugeStyle.self, forKey: .gaugeStyle)) ?? .ring
     }
+}
+
+/// How a usage gauge is drawn (`agent::GaugeStyle`).
+public enum GaugeStyle: String, LenientEnum, CaseIterable {
+    case ring, bar, unknown
+    static var unknownCase: GaugeStyle { .unknown }
+    public init(from decoder: Decoder) throws { self = try decodeLenient(decoder) }
 }
 
 public struct AnalyticsConfig: Codable, Equatable {
@@ -716,9 +725,11 @@ public struct LimitGauge: Codable, Equatable {
     /// 0 to 100.
     public var usedPct: Double
     public var resetsAtMs: Int?
+    /// The window's length, for the line that marks how far through it is.
+    public var windowMins: Int
 
-    public init(label: String, usedPct: Double, resetsAtMs: Int? = nil) {
-        self.label = label; self.usedPct = usedPct; self.resetsAtMs = resetsAtMs
+    public init(label: String, usedPct: Double, resetsAtMs: Int? = nil, windowMins: Int = 300) {
+        self.label = label; self.usedPct = usedPct; self.resetsAtMs = resetsAtMs; self.windowMins = windowMins
     }
 }
 

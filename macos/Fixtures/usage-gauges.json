@@ -11,12 +11,14 @@
       {
         "label": "5h",
         "used_pct": 42.0,
-        "resets_at_ms": 1794407200000
+        "resets_at_ms": 1794407200000,
+        "window_mins": 300
       },
       {
         "label": "7d",
         "used_pct": 72.0,
-        "resets_at_ms": 1794700000000
+        "resets_at_ms": 1794700000000,
+        "window_mins": 10080
       }
     ]
   },
@@ -269,7 +271,8 @@
       "session_ttl_secs": 1800,
       "session_keep_secs": 43200,
       "auto_allow_tools": [],
-      "usage_gauges": true
+      "usage_gauges": true,
+      "gauge_style": "ring"
     },
     "analytics": {
       "enabled": true,

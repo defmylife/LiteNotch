@@ -127,10 +127,14 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   not held by focus. A countdown peek fires when time left crosses the
   mark while running; pausing keeps time left still, so it never repeats.
   Warning times join `next_deadline`, so peeks add no polling.
-  Beside a hardware notch a peek alone (no second activity, no dot) has
+  Beside a hardware notch a peek (it never has a second activity) has
   wings of its own widths (`NotchLayout.wings`, `NotchGeometry.peekWings`):
   the icon side just fits the icon, the text side the measured text up to
-  `peekTextMax` (170, Island 110), past which it scrolls. The shape then
+  `peekTextMax` (170, Island 110), past which it scrolls, plus the waiting
+  dot when it is on. At first the dot turned a peek back into equal 141 pt
+  wings ("Blink" in a 479 pt shape), and without a notch every scrolling
+  peek had a fixed 200 pt line; now a row's line is the measured text up to
+  `rowPeekTextMax` (200) too (`PeekFitTests`). The shape then
   moves by `NotchLayout.shift` so the camera stays between the wings (drawn
   with `.offset`, hit test and pointer column shifted the same). Equal
   130 pt wings left "Relax" in a wide shape and a gap between the song's
@@ -140,8 +144,7 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   icon and percent are both on the left, gets a right side of just its
   padding. The time-left peek is fitted too, its text side sized for
   `00:00 left` (`timeLeftWidth`) so it does not twitch as the digits
-  change, and a peek with the waiting dot keeps its fitted sides plus the
-  dot's room. One activity otherwise keeps equal wings; music
+  change (plus the dot's room when it is on). One activity otherwise keeps equal wings; music
   playing, Attached beside a notch, keeps the artwork and the equaliser
   as far from the outer ends as the artwork is from the bottom
   (`NotchLayout.mediaEdge`, 6 pt on a 32 pt notch; 12 pt looked wider than

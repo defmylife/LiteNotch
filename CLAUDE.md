@@ -635,17 +635,22 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   Claude's numbers are the status line's (the terminal's account: the
   desktop app runs no status line), Codex's come from its session log,
   read again when Codex comes to the front. No limits known, no gauges.
-- **Settings › Usage** (`UsageSettings.swift`): the user's AI accounts and
-  how the notch shows them. Accounts are kinds, not credentials: Claude app
-  (adds web account `claude-app`), Claude Code (turns on `oauth_usage` and
-  installs the status line; removing it turns both off and gives Claude Code
-  its own status line back), Codex (`codex_usage`, off by default; gates the
-  Codex gauges), Gemini (offered greyed out: no limits on this Mac). Adding
-  is one click, with what it reads said beside the button. "Show in notch:
-  Off / Ring / Bar" is `usage_gauges` + `gauge_style` in one control. The
-  usage alert lives here too. Pasting a session key is no longer offered
-  (old pasted accounts still load). Settings › Agents keeps only the
-  connections, activity and the approval wait.
+- **Settings › Agents is one list** (`AgentSettings.swift`, `AgentList`):
+  one row per agent with what it gives, its limit bars once read, and one
+  button. Connect sets up everything the agent can give and Disconnect
+  takes it all away: Claude Code = hooks + status line + login reading
+  (`oauth_usage`); Claude app = web account `claude-app` (limits only; its
+  sessions come through Claude Code's hooks); Codex = connector +
+  `codex_usage`; Gemini CLI and Antigravity = activity only ("keeps no
+  limits"). An agent connected before limits existed shows "Show limits".
+  Claude Code and Claude app carry an info button that says, before the
+  click, what macOS will ask (`security` and the Keychain item) and what
+  allowing it means (`AccountsText.permission`). Below the list: "Limits in
+  the notch: Off / Ring / Bar" (`usage_gauges` + `gauge_style`), the usage
+  alert, agent activity, and the approval wait. Pasting a session key is
+  no longer offered (old pasted accounts still load). The ring's
+  percentage uses the water/stretch reading style (`NType.body`,
+  secondary colour).
 - **Claude.ai accounts** (`agent.web_accounts`, `agent.web_active`, Settings ›
   Agents; proof of concept, opt-in): the user pastes a claude.ai `sessionKey`
   cookie per account. The shell keeps it in the Keychain only

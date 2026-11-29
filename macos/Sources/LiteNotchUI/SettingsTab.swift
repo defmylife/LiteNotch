@@ -12,7 +12,6 @@ extension SettingsSection {
         case .calendar: return "Calendar"
         case .clipboard: return "Clipboard"
         case .agents: return "Agents"
-        case .usage: return "Usage"
         case .keepAwake: return "Keep awake"
         case .privacy: return "Privacy"
         }
@@ -29,7 +28,6 @@ extension SettingsSection {
         case .calendar: return "calendar"
         case .clipboard: return "doc.on.clipboard"
         case .agents: return "terminal"
-        case .usage: return "gauge.medium"
         case .keepAwake: return "cup.and.heat.waves"
         case .privacy: return "hand.raised"
         }
@@ -151,7 +149,6 @@ struct SettingsTab: View {
         case .calendar: calendar
         case .clipboard: clipboard
         case .agents: agents
-        case .usage: usage
         case .keepAwake: keepAwake
         case .privacy: privacy
         }
@@ -609,12 +606,7 @@ struct SettingsTab: View {
     /// Every agent first, each with its own Connect, then how they behave.
     @ViewBuilder private var agents: some View {
         SectionLabel(text: "Agents")
-        let installed = vm.agents.hooksInstalled ?? false
-        row("Claude Code", caption: installed ? "Connected \u{00B7} sessions, approvals, questions" : "Not connected") {
-            connectPill(
-                connected: installed, name: "Claude Code",
-                connect: { send(.hooksInstall) }, disconnect: { send(.hooksUninstall) })
-        }
+        AgentList(agent: $draft.agent, vm: vm, model: model)
         if let warning = AgentsText.otherCopies(
             found: vm.agents.otherCopies ?? 0,
             missing: vm.agents.otherCopiesMissing ?? 0)
@@ -626,57 +618,28 @@ struct SettingsTab: View {
                 .help("Removes the other copies\u{2019} hooks from Claude Code\u{2019}s settings. This copy stays connected.")
             }
         }
-        ForEach(vm.agents.connectors ?? []) { c in
-            row(c.name, caption: AgentsText.connectorCaption(c), tint: c.present ? NT.text1 : NT.text2) {
-                connectPill(
-                    connected: c.installed ?? false, name: c.name,
-                    connect: { send(.connectorInstall(agent: c.agent)) },
-                    disconnect: { send(.connectorUninstall(agent: c.agent)) })
-            }
-        }
         if let note = AgentsText.activityOnlyNote(vm.agents.connectors ?? []) {
             VText(note).nfont(.caption).foregroundStyle(NT.text2)
                 .fixedSize(horizontal: false, vertical: true)
         }
         Hairline().padding(.vertical, 2)
+        row("Limits in the notch", caption: "While that agent\u{2019}s app or terminal is in front.") {
+            SegmentedPill(
+                options: [(UsageNotchChoice.off, "Off"), (.ring, "Ring"), (.bar, "Bar")],
+                selection: Binding(
+                    get: { UsageNotchChoice(draft.agent) },
+                    set: { $0.apply(to: &draft.agent) }),
+                label: "Limits in the notch", height: 22)
+        }
+        toggle(
+            "Alert near the limit", $draft.general.usageAlerts,
+            caption: "A notification when a limit is close.")
         toggle(
             "Show agent activity", $draft.agent.enabled,
             caption: "Sessions and requests from connected agents appear in the notch.")
         stepper(
             "Wait for my answer", $draft.agent.approvalTimeoutSecs, SettingsLimits.approvalSecs, step: 15, unit: "s",
             caption: "Then the agent asks in its terminal instead.")
-    }
-
-    /// Usage limits: the user's AI accounts, how the notch shows them, and
-    /// the alert.
-    @ViewBuilder private var usage: some View {
-        UsageAccounts(agent: $draft.agent, vm: vm, model: model)
-        Hairline().padding(.vertical, 2)
-        row("Show in notch", caption: "While one of these apps is in front.") {
-            SegmentedPill(
-                options: [(UsageNotchChoice.off, "Off"), (.ring, "Ring"), (.bar, "Bar")],
-                selection: Binding(
-                    get: { UsageNotchChoice(draft.agent) },
-                    set: { $0.apply(to: &draft.agent) }),
-                label: "Show in notch", height: 22)
-        }
-        toggle(
-            "Alert near the limit", $draft.general.usageAlerts,
-            caption: "A notification when a limit is close.")
-    }
-
-    private func connectPill(
-        connected: Bool, name: String, connect: @escaping () -> Void, disconnect: @escaping () -> Void
-    ) -> some View {
-        Group {
-            if connected {
-                TextPill(title: "Disconnect", tint: NT.text2, height: 22, action: disconnect)
-                    .help("Stop sending \(name) sessions to LiteNotch")
-            } else {
-                TextPill(title: "Connect", tint: NT.onAccent, background: NT.accent, height: 22, weight: .semibold, action: connect)
-                    .help("Adds LiteNotch to \(name)\u{2019}s settings. New sessions show up in Agents.")
-            }
-        }
     }
 
     @ViewBuilder private var keepAwake: some View {

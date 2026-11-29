@@ -48,9 +48,10 @@ struct UsageGauge: View {
                 }
             }
             .frame(width: 12, height: 12)
-            // Quieter than the ring: the ring leads, the figure is detail.
+            // A reading, styled like the water and stretch level: body
+            // text in the secondary colour, quieter than a countdown.
             Text(verbatim: "\(Int(gauge.usedPct.rounded()))%")
-                .font(.system(size: 10.5, weight: .medium).monospacedDigit())
+                .font(NType.body.font).monospacedDigit()
                 .foregroundStyle(NT.text2)
                 .lineLimit(1)
                 .fixedSize()

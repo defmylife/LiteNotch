@@ -13,16 +13,86 @@ sessions and approvals. Point at the notch to open it.
 
 ## Install
 
+You need an Apple silicon Mac with macOS 14 or later, and Homebrew. There are
+two channels; install one of them only.
+
+| Channel | What you get | Cask |
+|---|---|---|
+| **Stable** | Tested releases | `litenotch` |
+| **Beta** | New features first, may have rough edges | `litenotch@beta` |
+
+First, once (Homebrew 7 and later asks you to trust a tap):
+
 ```sh
-brew trust tangnatta/litenotch                        # once, Homebrew 7+
-brew install --cask tangnatta/litenotch/litenotch     # beta: litenotch@beta
+brew trust tangnatta/litenotch
 ```
 
-Update with `brew update && brew upgrade --cask litenotch`; LiteNotch opens
-again by itself. There is no Dock icon: quit from **Settings › General**.
-The app isn't notarized yet; see the
-[guide](docs/guide.md#installing-without-homebrews-checks) for what the cask
-does about that and for installing from the zip.
+### Stable
+
+```sh
+# install
+brew install --cask tangnatta/litenotch/litenotch && open -a LiteNotch
+
+# update
+brew update && brew upgrade --cask litenotch && open -a LiteNotch
+
+# uninstall
+brew uninstall --cask litenotch
+```
+
+### Beta
+
+```sh
+# install
+brew install --cask tangnatta/litenotch/litenotch@beta && open -a LiteNotch
+
+# update
+brew update && brew upgrade --cask litenotch@beta && open -a LiteNotch
+
+# uninstall
+brew uninstall --cask litenotch@beta
+```
+
+Add `--zap` to an uninstall to also delete settings and history.
+
+### Switching channels
+
+`brew upgrade` never moves you between channels. Uninstall one, then install
+the other; your settings are kept.
+
+```sh
+# stable → beta
+brew uninstall --cask litenotch
+brew install --cask tangnatta/litenotch/litenotch@beta && open -a LiteNotch
+
+# beta → stable
+brew uninstall --cask litenotch@beta
+brew install --cask tangnatta/litenotch/litenotch && open -a LiteNotch
+```
+
+### Without Homebrew
+
+1. Download the zip from the [releases page](https://github.com/tangnatta/LiteNotch/releases).
+2. Drag **LiteNotch** into **Applications** and open it.
+3. The first time, macOS refuses: click **Open Anyway** in **System Settings ›
+   Privacy & Security**.
+
+The app isn't notarized by Apple yet, so the Homebrew cask removes macOS's
+"downloaded from the internet" flag. To check a download yourself, compare
+`shasum -a 256` of the zip with the `.sha256` file on the release page.
+
+## Getting started
+
+An update quits LiteNotch, and Homebrew can't start it again, so the
+commands above end with `open -a LiteNotch`. The first time, the notch
+opens once to show you around.
+
+- **Open**: point at the notch, or click it. **Close**: move away.
+- **Change tab**: two-finger swipe left or right in the open panel.
+- **Home's big card**: two-finger swipe up or down.
+- **Quit**: there is no Dock icon; use **Settings › General › Quit**.
+- **Updates**: **Settings › General › Check for updates** tells you when
+  your channel has a new version and copies the update command for you.
 
 ## Coding agents
 
@@ -43,7 +113,7 @@ you.
 
 <img src="docs/preview/agents.gif" width="680" alt="Sessions from Claude Code and Codex, the waiting dot in the closed notch, and the limits of both on the usage page">
 
-[More in the guide](docs/guide.md#coding-agent-details).
+Settings files, the command line and usage limits: [details](docs/guide.md#3-coding-agents).
 
 ## Music
 
@@ -63,7 +133,7 @@ Focus sessions with breaks, a meeting agenda, a countdown.
 
 Turn on **Settings › Calendar**: reminders, a countdown to your next event,
 and a tab to browse, add and edit events.
-[More](docs/guide.md#calendar).
+[Details](docs/guide.md#2-calendar).
 
 ## Clipboard
 
@@ -104,19 +174,27 @@ reminder:
 <img src="docs/preview/appearance.gif" width="680" alt="The attached notch, the island capsule, one row on a display without a notch, the light theme and another accent colour">
 
 Theme, accent colour, the **Island** style and Liquid Glass, all in
-**Settings › General**. [More](docs/guide.md#appearance).
+**Settings › General**. [Every option](docs/guide.md#5-appearance).
 
-## Privacy
+## Permissions and privacy
 
-Everything stays on your Mac, and nothing needs a permission to work. The
-only internet request is the update check, when you ask for it.
-[Details](docs/guide.md#permissions-and-privacy).
+LiteNotch works without any permission. Four optional features ask macOS for
+one:
+
+| Feature | Asks for |
+|---|---|
+| Other apps' notifications | Accessibility (macOS forgets it after each update: **Settings › Notifications › Reset and ask again**) |
+| Raising a session's terminal tab | Control of Terminal or iTerm2 |
+| Calendar | Full Access to calendars |
+| Keep awake with the lid closed | Your password, once each time LiteNotch starts |
+
+Everything stays on your Mac. The only internet request is the update check,
+when you ask for it (or turn on **Check automatically**); it sends no
+identifier.
 
 ## Known limits
 
 - Apple silicon only; not notarized yet.
-- macOS forgets the Accessibility permission after every update: **Settings ›
-  Notifications › Reset and ask again**.
 - Now playing uses a private macOS interface and may break in a macOS update.
 
 [Open an issue](https://github.com/tangnatta/LiteNotch/issues) ·

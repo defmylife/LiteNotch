@@ -255,6 +255,7 @@
       "auto_allow_tools": [],
       "usage_gauges": false,
       "gauge_style": "ring",
+      "gauge_colors": "accent",
       "web_accounts": [],
       "web_active": null,
       "oauth_usage": false,

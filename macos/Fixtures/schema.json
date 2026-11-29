@@ -53,6 +53,10 @@
       "sun",
       "tree"
     ],
+    "gauge_colors": [
+      "accent",
+      "usage"
+    ],
     "gauge_style": [
       "ring",
       "bar"

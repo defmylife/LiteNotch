@@ -217,6 +217,8 @@ pub struct AgentConfig {
     pub usage_gauges: bool,
     /// How each gauge is drawn.
     pub gauge_style: GaugeStyle,
+    /// How each gauge is coloured.
+    pub gauge_colors: GaugeColors,
     /// Claude.ai accounts whose limits LiteNotch reads. Only an id and a
     /// name are kept here; the session key is in the Keychain, held by the
     /// shell, and never reaches the core.
@@ -261,6 +263,19 @@ pub enum GaugeStyle {
     Bar,
 }
 
+/// How a usage gauge is coloured in the closed notch.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum GaugeColors {
+    /// The accent, red from 90 %.
+    #[default]
+    Accent,
+    /// By usage against time: green while less of the window is used than
+    /// has passed (the fill behind the reset line), orange once past it,
+    /// red when full.
+    Usage,
+}
+
 impl Default for AgentConfig {
     fn default() -> Self {
         AgentConfig {
@@ -273,6 +288,7 @@ impl Default for AgentConfig {
             // terminal they would take the closed notch from a running timer.
             usage_gauges: false,
             gauge_style: GaugeStyle::Ring,
+            gauge_colors: GaugeColors::Accent,
             web_accounts: Vec::new(),
             web_active: None,
             oauth_usage: false,

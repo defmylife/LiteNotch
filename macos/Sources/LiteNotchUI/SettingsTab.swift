@@ -631,6 +631,14 @@ struct SettingsTab: View {
                     set: { $0.apply(to: &draft.agent) }),
                 label: "Limits in the notch", height: 22)
         }
+        row("Gauge colour", caption: "By usage: green while behind the reset line, orange past it, red when full.") {
+            SegmentedPill(
+                options: [(GaugeColors.accent, "Accent"), (.usage, "By usage")],
+                selection: Binding(
+                    get: { draft.agent.gaugeColors == .usage ? .usage : .accent },
+                    set: { draft.agent.gaugeColors = $0 }),
+                label: "Gauge colour", height: 22)
+        }
         toggle(
             "Alert near the limit", $draft.general.usageAlerts,
             caption: "A notification when a limit is close.")

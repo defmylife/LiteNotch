@@ -632,7 +632,10 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   mirrored in the shell, checked by `ParityTests`). The closed notch then
   shows `ActivityKind::Usage` alone: two gauges, the short window left and
   the long one right (`UsageGauge.swift`), a ring with the percentage or a
-  bar (`gauge_style`; the accent, red from 90 %), each with a line for how
+  bar (`gauge_style`), coloured by `gauge_colors`: the accent, red from
+  90 % (default), or by usage: green while the fill is behind the reset
+  line, orange past it, red when full (`UsageGauge.usageTint`; the closed
+  notch only, the panel's bars keep their own colours), each with a line for how
   far the window is toward its reset, moved once a minute. It ranks after
   a meeting or an event about to start, before everything else (a running
   timer included: that is why it is off by default), is never the second

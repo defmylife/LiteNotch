@@ -10,7 +10,7 @@
 
 use serde_json::{json, Value};
 
-use crate::agent::{AgentStatus, GaugeStyle};
+use crate::agent::{AgentStatus, GaugeColors, GaugeStyle};
 use crate::body::BodyShow;
 use crate::caffeine::{AwakeMode, LidState};
 use crate::calendar::AttendeeStatus;
@@ -117,6 +117,7 @@ pub fn schema() -> Value {
             "shrink": variants!(Shrink: Off, WhenEmpty, Always),
             "material": variants!(Material: Solid, Glass),
             "gauge_style": variants!(GaugeStyle: Ring, Bar),
+            "gauge_colors": variants!(GaugeColors: Accent, Usage),
             "home_card": variants!(HomeCard: Media, Day, Auto, Body),
             "body_show": variants!(BodyShow: Both, Water),
             "day_icons": variants!(DayIcons: Sun, Tree),

@@ -8,6 +8,7 @@ import SwiftUI
 struct UsageGauge: View {
     let gauge: LimitGauge
     @Environment(\.gaugeStyle) private var style
+    @Environment(\.gaugeColors) private var colors
 
     static let barWidth: CGFloat = 44
 
@@ -34,15 +35,28 @@ struct UsageGauge: View {
 
     private var fraction: Double { min(max(gauge.usedPct / 100, 0), 1) }
 
-    /// The accent; red from 90 %, when work is about to stop.
-    private var tint: Color { gauge.usedPct >= 90 ? NT.deny : NT.accentText }
+    /// Accent: the accent, red from 90 %, when work is about to stop.
+    /// By usage: `usageTint`.
+    private func tint(_ elapsed: Double?) -> Color {
+        if colors == .usage { return Self.usageTint(usedPct: gauge.usedPct, elapsed: elapsed) }
+        return gauge.usedPct >= 90 ? NT.deny : NT.accentText
+    }
+
+    /// Green while less of the window is used than has passed (the fill
+    /// behind the reset line), orange once past it, red when full. With
+    /// the reset time unknown, green until full.
+    static func usageTint(usedPct: Double, elapsed: Double?) -> Color {
+        if usedPct >= 100 { return NT.deny }
+        if let elapsed, usedPct / 100 > elapsed { return NT.warning }
+        return NT.allow
+    }
 
     private func ring(_ elapsed: Double?) -> some View {
         HStack(spacing: 4) {
             ZStack {
                 Circle().stroke(NT.text3.opacity(0.45), lineWidth: 2.2)
                 Circle().trim(from: 0, to: fraction)
-                    .stroke(tint, style: StrokeStyle(lineWidth: 2.2, lineCap: .round))
+                    .stroke(tint(elapsed), style: StrokeStyle(lineWidth: 2.2, lineCap: .round))
                     .rotationEffect(.degrees(-90))
                 if let elapsed {
                     Capsule().fill(NT.text1)
@@ -66,7 +80,7 @@ struct UsageGauge: View {
         let w = Self.barWidth
         return ZStack(alignment: .leading) {
             Capsule().fill(NT.text3.opacity(0.35))
-            Capsule().fill(tint).frame(width: max(fraction > 0 ? 7 : 0, w * fraction))
+            Capsule().fill(tint(elapsed)).frame(width: max(fraction > 0 ? 7 : 0, w * fraction))
             if let elapsed {
                 Capsule().fill(NT.text1)
                     .frame(width: 2, height: 11)
@@ -87,5 +101,17 @@ extension EnvironmentValues {
     var gaugeStyle: GaugeStyle {
         get { self[GaugeStyleKey.self] }
         set { self[GaugeStyleKey.self] = newValue }
+    }
+}
+
+private struct GaugeColorsKey: EnvironmentKey {
+    static let defaultValue = GaugeColors.accent
+}
+
+extension EnvironmentValues {
+    /// How the closed notch colours usage gauges (`settings.agent.gauge_colors`).
+    var gaugeColors: GaugeColors {
+        get { self[GaugeColorsKey.self] }
+        set { self[GaugeColorsKey.self] = newValue }
     }
 }

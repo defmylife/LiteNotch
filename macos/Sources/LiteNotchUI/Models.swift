@@ -387,6 +387,7 @@ public struct AgentConfig: Codable, Equatable {
     /// Codex is in front.
     public var usageGauges: Bool = false
     public var gaugeStyle: GaugeStyle = .ring
+    public var gaugeColors: GaugeColors = .accent
     /// Claude.ai accounts; their session keys are in the Keychain only.
     public var webAccounts: [WebAccount] = []
     /// The account the Claude desktop app is signed in to.
@@ -397,7 +398,8 @@ public struct AgentConfig: Codable, Equatable {
     public var codexUsage: Bool = false
 
     enum CodingKeys: String, CodingKey {
-        case enabled, approvalTimeoutSecs, sessionTtlSecs, sessionKeepSecs, autoAllowTools, usageGauges, gaugeStyle
+        case enabled, approvalTimeoutSecs, sessionTtlSecs, sessionKeepSecs, autoAllowTools, usageGauges, gaugeStyle,
+            gaugeColors
         case webAccounts, webActive, oauthUsage, codexUsage
     }
 
@@ -410,6 +412,7 @@ public struct AgentConfig: Codable, Equatable {
         try c.encode(autoAllowTools, forKey: .autoAllowTools)
         try c.encode(usageGauges, forKey: .usageGauges)
         try c.encode(gaugeStyle, forKey: .gaugeStyle)
+        try c.encode(gaugeColors, forKey: .gaugeColors)
         try c.encode(webAccounts, forKey: .webAccounts)
         try c.encode(webActive, forKey: .webActive)
         try c.encode(oauthUsage, forKey: .oauthUsage)
@@ -425,6 +428,7 @@ public struct AgentConfig: Codable, Equatable {
         autoAllowTools = try c.decode([String].self, forKey: .autoAllowTools)
         usageGauges = try c.decodeIfPresent(Bool.self, forKey: .usageGauges) ?? false
         gaugeStyle = (try? c.decodeIfPresent(GaugeStyle.self, forKey: .gaugeStyle)) ?? .ring
+        gaugeColors = (try? c.decodeIfPresent(GaugeColors.self, forKey: .gaugeColors)) ?? .accent
         webAccounts = (try? c.decodeIfPresent([WebAccount].self, forKey: .webAccounts)) ?? []
         webActive = try? c.decodeIfPresent(String.self, forKey: .webActive)
         oauthUsage = (try? c.decodeIfPresent(Bool.self, forKey: .oauthUsage)) ?? false
@@ -438,6 +442,13 @@ public struct WebAccount: Codable, Equatable, Identifiable {
     public var label: String
 
     public init(id: String, label: String) { self.id = id; self.label = label }
+}
+
+/// How a usage gauge is coloured (`agent::GaugeColors`).
+public enum GaugeColors: String, LenientEnum, CaseIterable {
+    case accent, usage, unknown
+    static var unknownCase: GaugeColors { .unknown }
+    public init(from decoder: Decoder) throws { self = try decodeLenient(decoder) }
 }
 
 /// How a usage gauge is drawn (`agent::GaugeStyle`).

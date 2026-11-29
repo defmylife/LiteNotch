@@ -397,31 +397,44 @@ fn main() {
         }),
         T0,
     );
-    let mut bar = Core::default();
-    let mut settings = bar.settings().clone();
-    settings.agent.gauge_style = litenotch_core::agent::GaugeStyle::Bar;
-    settings.agent.usage_gauges = true;
-    bar.apply(
-        Input::Command(Command::SetSettings {
-            settings: Box::new(settings),
-        }),
-        T0,
-    );
-    for input in [
-        Input::Statusline(
-            json!({"litenotch_source":"desktop","rate_limits":{
-                "five_hour":{"used_percentage":42.0,"resets_at":T0 / 1000 + 7_200},
-                "seven_day":{"used_percentage":72.0,"resets_at":T0 / 1000 + 300_000}}})
-            .to_string(),
-        ),
-        Input::Command(Command::FrontApp {
-            bundle_id: Some("com.anthropic.claudefordesktop".into()),
-        }),
-    ] {
-        bar.apply(input, T0);
-    }
+    // Bars, the accent and then coloured by usage (5h behind its reset
+    // line: green; the week past it: orange).
+    let gauges = |colors: litenotch_core::agent::GaugeColors| {
+        let mut core = Core::default();
+        let mut settings = core.settings().clone();
+        settings.agent.gauge_style = litenotch_core::agent::GaugeStyle::Bar;
+        settings.agent.gauge_colors = colors;
+        settings.agent.usage_gauges = true;
+        core.apply(
+            Input::Command(Command::SetSettings {
+                settings: Box::new(settings),
+            }),
+            T0,
+        );
+        for input in [
+            Input::Statusline(
+                json!({"litenotch_source":"desktop","rate_limits":{
+                    "five_hour":{"used_percentage":42.0,"resets_at":T0 / 1000 + 7_200},
+                    "seven_day":{"used_percentage":72.0,"resets_at":T0 / 1000 + 300_000}}})
+                .to_string(),
+            ),
+            Input::Command(Command::FrontApp {
+                bundle_id: Some("com.anthropic.claudefordesktop".into()),
+            }),
+        ] {
+            core.apply(input, T0);
+        }
+        core
+    };
     out.push(("usage-gauges", c));
-    out.push(("usage-gauges-bar", bar));
+    out.push((
+        "usage-gauges-bar",
+        gauges(litenotch_core::agent::GaugeColors::Accent),
+    ));
+    out.push((
+        "usage-gauges-colors",
+        gauges(litenotch_core::agent::GaugeColors::Usage),
+    ));
 
     let mut views: Vec<(&str, ViewModel)> = out
         .into_iter()

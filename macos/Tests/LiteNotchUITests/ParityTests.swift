@@ -45,6 +45,7 @@ final class ParityTests: XCTestCase {
         try check("shrink", ShrinkChoice.self)
         try check("material", MaterialChoice.self)
         try check("gauge_style", GaugeStyle.self)
+        try check("gauge_colors", GaugeColors.self)
         try check("home_card", HomeCard.self)
         try check("day_icons", DayIcons.self)
         try check("body_show", BodyShow.self)

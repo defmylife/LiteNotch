@@ -281,6 +281,13 @@ extension NotchGeometry {
     /// Space between a peek's content and the camera housing.
     public static let peekNotchGap: CGFloat = 8
 
+    /// `10:00 left` in the time-left peek's monospaced-digit font.
+    static let timeLeftWidth: CGFloat = ceil(
+        NSAttributedString(
+            string: "00:00 left",
+            attributes: [.font: NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .semibold)]
+        ).size().width)
+
     /// Width of a line in the font the scrolling peek text is drawn in.
     static func peekTextWidth(_ s: String) -> CGFloat {
         ceil(NSAttributedString(string: s, attributes: [.font: MarqueeNSView.font]).size().width)
@@ -307,10 +314,12 @@ extension NotchGeometry {
         case .trackChanged where c.kind == .media: icon = 20
         default: icon = 16
         }
-        // `10:00 left` keeps the equal wings it always had: short and the
-        // same width every time, so nothing was wasted.
-        if peek == .timeWarning { return nil }
         let left = pad + icon + peekNotchGap
+        if peek == .timeWarning {
+            // `10:00 left` changes every second: sized for the widest it
+            // gets, so the shape does not twitch as the digits change.
+            return (left, peekNotchGap + timeLeftWidth + pad)
+        }
         let cap = island ? islandPeekTextMax : peekTextMax
         let right = min(peekNotchGap + peekTextWidth(peekText(c)) + 2 + pad, cap)
         return (left, max(left, right))
@@ -452,10 +461,11 @@ public struct NotchLayout: Equatable {
     /// (`NotchGeometry.peekWings`) and the shape is shifted (`shift`) so the
     /// camera housing stays between them.
     public func wings(for content: ClosedContent) -> (left: CGFloat, right: CGFloat) {
-        if hasNotch, !minimized, content.secondary == nil, !content.waiting, let p = content.primary,
+        if hasNotch, !minimized, content.secondary == nil, let p = content.primary,
             let w = NotchGeometry.peekWings(for: p, island: island)
         {
-            return w
+            // The waiting dot sits after the text.
+            return (w.left, w.right + (content.waiting ? NotchGeometry.waitingDotSpace : 0))
         }
         if let e = mediaEdge, content.secondary == nil, let p = content.primary, p.kind == .media, p.peek == nil {
             // Artwork and equaliser as far from the outer ends as the

@@ -132,13 +132,17 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   each of its own width (an agent's lone icon beside the stretch gauge had
   the gauge's room, mostly empty), and day progress or a gauge alone, whose
   icon and percent are both on the left, gets a right side of just its
-  padding. One activity otherwise keeps equal wings (the time-left peek
-  too: short, always the same width); music
+  padding. The time-left peek is fitted too, its text side sized for
+  `00:00 left` (`timeLeftWidth`) so it does not twitch as the digits
+  change, and a peek with the waiting dot keeps its fitted sides plus the
+  dot's room. One activity otherwise keeps equal wings; music
   playing, Attached beside a notch, keeps the artwork and the equaliser
   as far from the outer ends as the artwork is from the bottom
   (`NotchLayout.mediaEdge`, 6 pt on a 32 pt notch; 12 pt looked wider than
   the space below) and 8 pt from the camera. Checked in
-  the running app by the user with a demo of every peek and banner.
+  the running app by the user with a demo of every peek and banner. The
+  README previews draw the camera housing as a dashed outline
+  (`NotchOutline`, previews only, not the test snapshots).
   Three wellbeing peeks (`ActivityKind::Nudge`), each with an Off choice
   (the eye break and the gauges in Settings › Day, the line after a break in Settings › Timer). The eye break and the gauges both count screen time only
   (`Core::is_away`: the shell's `screen_away` or `lid_shut`, which is the lid

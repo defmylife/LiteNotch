@@ -334,7 +334,7 @@ public enum PreviewRenderer {
             Scene(
                 name: "peeks", height: 110, zoom: 1,
                 shots: [
-                    Shot(vm: track, secs: 3, expanded: false, scroll: 2),
+                    Shot(vm: track, secs: 3, expanded: false, scroll: 1),
                     Shot(vm: warning, secs: 2, expanded: false, at: fiveLeft),
                     Shot(vm: eye, secs: 2, expanded: false),
                     Shot(vm: move, secs: 3, expanded: false),

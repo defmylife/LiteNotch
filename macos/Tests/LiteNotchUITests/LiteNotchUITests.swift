@@ -559,6 +559,27 @@ final class GeometryTests: XCTestCase {
         XCTAssertEqual(bare.shift(for: .closed, content: ClosedContent(primary: song)), 0)
     }
 
+    /// The time-left peek and any peek with the waiting dot fit their sides
+    /// too; both kept two equal wings, the left mostly empty.
+    func testTimeLeftAndPeeksWithTheDotFitTheirSides() throws {
+        let notch = CGSize(width: 185, height: 32)
+        let warning = try loadFixture("peek-warning").compact
+        XCTAssertEqual(warning.peek, .timeWarning)
+        var eye = try loadFixture("peek-eye-break").compact
+        eye.value = "Relax"
+        for island in [false, true] {
+            let layout = NotchLayout(style: island ? .island : .attached, notch: notch, hasNotch: true, menuBarHeight: 32)
+            let old = island ? NotchGeometry.islandWingWidth(for: warning) : NotchGeometry.wingWidth(for: warning)
+            let w = layout.wings(for: ClosedContent(primary: warning))
+            XCTAssertLessThan(w.left, old - 20, "island \(island)")
+            XCTAssertGreaterThanOrEqual(w.right, NotchGeometry.timeLeftWidth + NotchGeometry.peekNotchGap)
+            let plain = layout.wings(for: ClosedContent(primary: eye))
+            let dotted = layout.wings(for: ClosedContent(primary: eye, waiting: true))
+            XCTAssertEqual(dotted.left, plain.left)
+            XCTAssertEqual(dotted.right, plain.right + NotchGeometry.waitingDotSpace)
+        }
+    }
+
     func testMusicBesideANotchIsAsFarFromTheEndsAsFromTheBottom() throws {
         let media = try loadFixture("media").compact
         let attached = NotchLayout(style: .attached, notch: CGSize(width: 185, height: 32), hasNotch: true)

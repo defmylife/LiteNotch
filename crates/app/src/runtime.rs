@@ -378,7 +378,8 @@ impl Loop {
                 }
                 self.apply(Input::Command(command), now);
                 // Codex reports its limits only in its session logs, so they
-                // are read again when the user comes back to it.
+                // are read again when the user comes back to it. Beta: not
+                // yet exercised with a real Codex session in front.
                 if front_changed && self.core.gauge_agent() == Some(Agent::Codex) {
                     self.scan_wanted = true;
                 }

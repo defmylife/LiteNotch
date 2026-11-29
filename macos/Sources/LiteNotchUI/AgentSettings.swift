@@ -30,6 +30,11 @@ enum AgentRowKind: String, Identifiable {
         }
     }
 
+    /// Its limits have not been seen in the running app yet: tagged Beta.
+    /// Codex: read and tested from its logs, but never shown in the notch
+    /// against a real Codex session. Take the tag off once it has been.
+    var beta: Bool { self == .codex }
+
     /// The account kind whose limits it shows; nil when it keeps none.
     var limits: UsageAccountKind? {
         switch self {
@@ -94,7 +99,7 @@ struct AgentList: View {
     private var claudeAppRow: some View {
         let on = agent.webAccounts.contains { $0.id == ClaudeAppSignIn.accountId }
         return row(
-            .claudeApp, name: "Claude app",
+            .claudeApp, name: "Claude Desktop",
             caption: on ? "Connected \u{00B7} limits of its account" : "Limits of the account it\u{2019}s signed in to",
             showLimits: on
         ) {
@@ -102,7 +107,7 @@ struct AgentList: View {
                 disconnectButton { agent.webAccounts.removeAll { $0.id == ClaudeAppSignIn.accountId } }
             } else {
                 connectButton {
-                    agent.webAccounts.insert(WebAccount(id: ClaudeAppSignIn.accountId, label: "Claude app"), at: 0)
+                    agent.webAccounts.insert(WebAccount(id: ClaudeAppSignIn.accountId, label: "Claude Desktop"), at: 0)
                     agent.webActive = ClaudeAppSignIn.accountId
                     // The settings reach the core first; the reading follows them.
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
@@ -174,17 +179,21 @@ struct AgentList: View {
                     HStack(spacing: 4) {
                         Text(verbatim: name).nfont(.body).foregroundStyle(dim ? NT.text2 : NT.text1).lineLimit(1)
                         if AccountsText.permission(kind) != nil { infoButton(kind) }
+                        if kind.beta { BetaTag() }
                     }
                     Text(verbatim: reading?.error ?? caption).nfont(.caption)
                         .foregroundStyle(reading?.error != nil ? NT.deny : NT.text3).lineLimit(1)
                 }
                 Spacer(minLength: 4)
                 if let reading, !reading.gauges.isEmpty {
-                    VStack(alignment: .trailing, spacing: 3) {
+                    // The panel's own bars, as in Agents › Usage.
+                    VStack(alignment: .trailing, spacing: 4) {
                         ForEach(Array(reading.gauges.enumerated()), id: \.offset) { _, g in
                             HStack(spacing: 5) {
                                 Text(verbatim: g.windowMins >= 1440 ? "wk" : g.label).nfont(.caption).foregroundStyle(NT.text3)
-                                UsageGauge(gauge: g).environment(\.gaugeStyle, .bar)
+                                ProgressBar(value: g.usedPct / 100, tint: UsageText.limitTint(g.usedPct)).frame(width: 40)
+                                Text(verbatim: Format.percent(g.usedPct)).nfont(.caption).monospacedDigit()
+                                    .foregroundStyle(NT.text2).frame(width: 30, alignment: .trailing)
                             }
                         }
                     }
@@ -226,7 +235,7 @@ enum AccountsText {
     static func permission(_ kind: AgentRowKind) -> String? {
         switch kind {
         case .claudeApp:
-            return "macOS will ask whether \u{201C}security\u{201D} may use \u{201C}Claude Safe Storage\u{201D}. That is the key the Claude app locks its saved sign-in with. LiteNotch uses it only to read the claude.ai sign-in and ask claude.ai for your limits; nothing is saved or sent anywhere else. Choose Always Allow so it doesn\u{2019}t ask each time. Other apps that use the \u{201C}security\u{201D} tool could then read it too; you can take it back in Keychain Access."
+            return "macOS will ask whether \u{201C}security\u{201D} may use \u{201C}Claude Safe Storage\u{201D}. That is the key Claude Desktop locks its saved sign-in with. LiteNotch uses it only to read the claude.ai sign-in and ask claude.ai for your limits; nothing is saved or sent anywhere else. Choose Always Allow so it doesn\u{2019}t ask each time. Other apps that use the \u{201C}security\u{201D} tool could then read it too; you can take it back in Keychain Access."
         case .claudeCode:
             return "macOS may ask whether \u{201C}security\u{201D} may use \u{201C}Claude Code-credentials\u{201D}, Claude Code\u{2019}s own login. LiteNotch only reads it to ask Anthropic for your limits; it never changes or renews it, and nothing is saved. Choose Always Allow so it doesn\u{2019}t ask each time. Other apps that use the \u{201C}security\u{201D} tool could then read it too; you can take it back in Keychain Access."
         case .codex, .gemini, .antigravity:
@@ -254,5 +263,15 @@ enum AccountsText {
                 .map { LimitGauge(label: Format.windowName(minutes: $0.windowMins), usedPct: $0.usedPct, resetsAtMs: $0.resetsAtMs, windowMins: $0.windowMins) }
             return (g, g.isEmpty ? "Shows after Codex\u{2019}s next reply" : nil)
         }
+    }
+}
+
+/// A small "Beta" tag beside something not yet tried in the running app.
+struct BetaTag: View {
+    var body: some View {
+        Text(verbatim: "Beta").nfont(.caption).foregroundStyle(NT.text2)
+            .padding(.horizontal, 5).padding(.vertical, 1)
+            .background(NT.fill, in: Capsule())
+            .accessibilityLabel(Text(verbatim: "Beta"))
     }
 }

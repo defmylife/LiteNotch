@@ -7,7 +7,7 @@ import Security
 /// The key lives only in the Keychain and in this file's requests: it is
 /// never sent to the core, saved in the settings or shown. Requests go to
 /// claude.ai only, over HTTPS, without cookies of their own, and are made
-/// when the user comes to the Claude desktop app, adds an account or asks
+/// when the user comes to Claude Desktop, adds an account or asks
 /// for a refresh; never on a timer. The core gets the answer's body and
 /// does all the reading (`usage::parse_claude_web`). The interface is
 /// claude.ai's own and undocumented, so it may stop working.
@@ -62,7 +62,7 @@ public enum ClaudeWeb {
     }
 
     /// The usage answer's body for the account behind `key`, or why there
-    /// is none. `org`: the organization to ask first (the one the Claude app
+    /// is none. `org`: the organization to ask first (the one Claude Desktop
     /// uses), when known.
     public static func fetch(key: String, org: String? = nil) async -> (body: String?, error: String?) {
         if let org, let (s, body) = await get("/api/organizations/\(org)/usage", key: key), s == 200,
@@ -90,6 +90,7 @@ public enum ClaudeWeb {
 /// their headers; following a redirect could send it to another host before
 /// the answer's host is checked. A redirect is returned as the answer
 /// instead, and its status is reported as an error.
+/// Unit-tested only: neither server has been seen to redirect.
 final class NoRedirects: NSObject, URLSessionTaskDelegate {
     func urlSession(
         _ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
@@ -215,7 +216,7 @@ public final class ClaudeWebRefresher {
     private var running: Set<String> = []
     /// Swapped in tests.
     var fetch: (String, String?) async -> (body: String?, error: String?) = ClaudeWeb.fetch(key:org:)
-    /// The session key (and organization) for an account: the Claude app's
+    /// The session key (and organization) for an account: Claude Desktop's
     /// own sign-in, read fresh each time, or a pasted key from the Keychain.
     var loadKey: (String) -> (key: String?, org: String?, error: String?) = { id in
         if id == ClaudeAppSignIn.accountId { return ClaudeAppSignIn.read() }
@@ -255,7 +256,8 @@ public final class ClaudeWebRefresher {
     var fetchOAuth: () async -> (body: String?, error: String?, retryAfter: TimeInterval?) = ClaudeCodeLogin.fetch
 
     /// At most once every 3 minutes; after a 429 not before the wait is
-    /// over (at least 5 minutes, doubling to 30), even when forced.
+    /// over (at least 5 minutes, doubling to 30), even when forced. The
+    /// backoff is unit-tested only: no real 429 has been seen yet.
     public func refreshOAuth(force: Bool = false, now: Date = Date()) {
         guard !oauthRunning else { return }
         if let until = oauthBlockedUntil, now < until { return }
@@ -303,7 +305,7 @@ public final class ClaudeWebRefresher {
         "com.microsoft.VSCode", "com.todesktop.230313mzl4w4u92", "dev.zed.Zed", "com.jetbrains.intellij",
     ]
 
-    /// The account the Claude desktop app uses.
+    /// The account Claude Desktop uses.
     public func refreshActive() {
         guard let id = model?.view?.settings.agent.webActive else { return }
         refresh([id])

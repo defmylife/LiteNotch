@@ -139,6 +139,12 @@ struct StatusChip: View {
 // MARK: - Usage
 
 enum UsageText {
+    /// A limit bar's colour in the panel: the text colour, the accent from
+    /// 80 %, red from 95 % (the notch's own gauges are styled apart).
+    static func limitTint(_ pct: Double) -> Color {
+        pct >= 95 ? NT.deny : (pct >= 80 ? NT.accent : NT.text1)
+    }
+
     static let offer = "Show your Claude Code usage limits here."
     static let waiting = "Usage limits appear after your next Claude Code message."
     static let tokensHint = "Token totals appear after your first Claude Code message today."
@@ -154,7 +160,9 @@ struct UsagePane: View {
     var send: (ShellCommand) -> Void = { _ in }
     @Environment(\.clockOffsetMs) private var offset
 
-    private var hasClaudeLimits: Bool { usage.fiveHour != nil || usage.sevenDay != nil }
+    private var hasClaudeLimits: Bool {
+        usage.fiveHour != nil || usage.sevenDay != nil || usage.web.contains { $0.id == ClaudeAppSignIn.accountId }
+    }
     private var hasCodexLimits: Bool { usage.codex?.primary != nil || usage.codex?.secondary != nil }
 
     var body: some View {
@@ -200,6 +208,18 @@ struct UsagePane: View {
                             if statusline != true { showLimitsButton }
                         }
                     }
+                    if let app = usage.web.first(where: { $0.id == ClaudeAppSignIn.accountId }) {
+                        VStack(alignment: .leading, spacing: 7) {
+                            SectionLabel(text: "Claude Desktop")
+                            if let w = app.fiveHour { windowRow("5-hour", w.usedPct, w.resetsAtMs, now) }
+                            if let w = app.sevenDay { windowRow("7-day", w.usedPct, w.resetsAtMs, now) }
+                            if app.fiveHour == nil && app.sevenDay == nil {
+                                Text(verbatim: app.error ?? "Read when you come to Claude Desktop.")
+                                    .nfont(.caption).foregroundStyle(app.error != nil ? NT.deny : NT.text3)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+                    }
                     if let codex = usage.codex, hasCodexLimits {
                         let windows = [codex.primary, codex.secondary].compactMap { $0 }
                         VStack(alignment: .leading, spacing: 7) {
@@ -230,9 +250,7 @@ struct UsagePane: View {
         .help("Makes LiteNotch Claude Code\u{2019}s status line, keeping the one you have")
     }
 
-    private func tint(_ pct: Double) -> Color {
-        pct >= 95 ? NT.deny : (pct >= 80 ? NT.accent : NT.text1)
-    }
+    private func tint(_ pct: Double) -> Color { UsageText.limitTint(pct) }
 
     /// One line (name, reset, share) over a thin bar. A window whose reset
     /// time has passed shows as reset: its share is from before.

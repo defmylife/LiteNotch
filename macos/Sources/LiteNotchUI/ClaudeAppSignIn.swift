@@ -3,7 +3,7 @@ import Foundation
 import SQLite3
 
 /// The Claude desktop app's own claude.ai sign-in, read from its cookie
-/// store when the user chose "Use the Claude app's sign-in" (Settings ›
+/// store when the user chose "Use Claude Desktop's sign-in" (Settings ›
 /// Agents). Nothing to paste, and it follows the account the app is signed
 /// in to.
 ///
@@ -15,7 +15,7 @@ import SQLite3
 /// decrypted: `sessionKey` and `lastActiveOrg` (the organization the app
 /// uses). They stay in memory for one request; nothing is stored.
 public enum ClaudeAppSignIn {
-    /// The account id that means "the Claude app's sign-in".
+    /// The account id that means "Claude Desktop's sign-in".
     public static let accountId = "claude-app"
     static let safeStorage = "Claude Safe Storage"
 
@@ -25,19 +25,19 @@ public enum ClaudeAppSignIn {
 
     public static func read() -> (key: String?, org: String?, error: String?) {
         guard FileManager.default.fileExists(atPath: cookiesPath) else {
-            return (nil, nil, "The Claude app is not signed in on this Mac")
+            return (nil, nil, "Claude Desktop is not signed in on this Mac")
         }
         guard let secret = securityPassword(service: safeStorage) else {
-            return (nil, nil, "LiteNotch was not allowed to read the Claude app\u{2019}s sign-in")
+            return (nil, nil, "LiteNotch was not allowed to read Claude Desktop\u{2019}s sign-in")
         }
         guard let rows = cookies(path: cookiesPath) else {
-            return (nil, nil, "Could not open the Claude app\u{2019}s cookies")
+            return (nil, nil, "Could not open Claude Desktop\u{2019}s cookies")
         }
         let key = rows.cookies["sessionKey"].flatMap { decrypt($0, password: secret, version: rows.version) }
             .flatMap(ClaudeWeb.cleanKey)
         let org = rows.cookies["lastActiveOrg"].flatMap { decrypt($0, password: secret, version: rows.version) }
             .flatMap { ClaudeWeb.plainId($0) ? $0 : nil }
-        guard let key else { return (nil, nil, "The Claude app is not signed in to claude.ai") }
+        guard let key else { return (nil, nil, "Claude Desktop is not signed in to claude.ai") }
         return (key, org, nil)
     }
 

@@ -1171,7 +1171,8 @@ impl Core {
             }
             Input::Statusline(json) => {
                 // The desktop app may be signed in to another account: its
-                // status line, if it ever runs one, is kept apart.
+                // status line, if it ever runs one, is kept apart. Not seen
+                // in practice: the desktop app runs no status line today.
                 let from_desktop = serde_json::from_str::<serde_json::Value>(&json)
                     .ok()
                     .and_then(|v| {
@@ -2466,6 +2467,8 @@ impl Core {
         if CLAUDE_APPS.contains(&front) {
             return Some(Agent::Claude);
         }
+        // Beta: the Codex gauges are unit-tested only; not yet seen in the
+        // running app against a real Codex session (Settings tags it Beta).
         let codex = self.settings.agent.codex_usage;
         if CODEX_APPS.contains(&front) {
             return codex.then_some(Agent::Codex);

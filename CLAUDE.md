@@ -624,7 +624,7 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   Agents; proof of concept): the shell reports the frontmost app's bundle
   id (`front_app`, on `didActivateApplicationNotification` in
   `AgentAttentionObserver`, never polled; kept in memory only). When it
-  is the Claude desktop app (`CLAUDE_APPS`), OpenAI's app (`CODEX_APPS`),
+  is Claude Desktop (`CLAUDE_APPS`), OpenAI's app (`CODEX_APPS`),
   or an app hosting a live session (its `litenotch_app`), `Core::gauge_agent`
   picks Claude or Codex (by the session id prefix), and the closed notch
   shows `ActivityKind::Usage` alone: two rings with percentages, the short
@@ -639,11 +639,11 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   one row per agent with what it gives, its limit bars once read, and one
   button. Connect sets up everything the agent can give and Disconnect
   takes it all away: Claude Code = hooks + status line + login reading
-  (`oauth_usage`); Claude app = web account `claude-app` (limits only; its
+  (`oauth_usage`); Claude Desktop = web account `claude-app` (limits only; its
   sessions come through Claude Code's hooks); Codex = connector +
   `codex_usage`; Gemini CLI and Antigravity = activity only ("keeps no
   limits"). An agent connected before limits existed shows "Show limits".
-  Claude Code and Claude app carry an info button that says, before the
+  Claude Code and Claude Desktop carry an info button that says, before the
   click, what macOS will ask (`security` and the Keychain item) and what
   allowing it means (`AccountsText.permission`). Below the list: "Limits in
   the notch: Off / Ring / Bar" (`usage_gauges` + `gauge_style`), the usage
@@ -660,7 +660,7 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   reads `/api/organizations`, then `/api/organizations/{uuid}/usage`, and sends
   only the body as `claude_web_usage`; `usage::parse_claude_web` reads
   `five_hour` / `seven_day` (`utilization`, `resets_at`). Undocumented, so it
-  may break. Read when the Claude desktop app comes to the front, at start,
+  may break. Read when Claude Desktop comes to the front, at start,
   on add and on Refresh, at most once a minute per account; never on a timer.
   `parse_claude_web` also reads the newer `limits[]` rows (`kind` `session` /
   `weekly_all`, `percent`) and takes a window with no figure as 0 % (not
@@ -669,9 +669,9 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   (the CLI marks each status line `litenotch_source` from
   `CLAUDE_CODE_ENTRYPOINT`); a terminal's use its status line and the Claude
   Code login reading, the newer first per window.
-- **The Claude app's sign-in** (Settings › Agents › Claude app › Use its
+- **The Claude Desktop's sign-in** (Settings › Agents › Claude Desktop › Use its
   sign-in; adds the web account `claude-app`): instead of a pasted key, the
-  shell decrypts the Claude desktop app's own `sessionKey` and
+  shell decrypts Claude Desktop's own `sessionKey` and
   `lastActiveOrg` cookies from `~/Library/Application Support/Claude/Cookies`
   (Chromium: `v10`, AES-128-CBC, key PBKDF2-SHA1 of the Keychain item
   `Claude Safe Storage` read with `/usr/bin/security`, salt `saltysalt`,
@@ -1058,5 +1058,14 @@ the plain animation.
   manager's clamshell-changed message, only while the mode is on. Checked
   with a fake lid in tests and the watcher's start/stop on this Mac, not yet
   with a real lid closing.
+- Usage limits (branch `poc/usage-gauges`), tried in the running app: the
+  Claude Desktop's sign-in (real claude.ai answer, Team plan), Claude Code's
+  login reading (real Anthropic answer), the gauges in the closed notch for
+  both, the Agents list. Not tried: Codex gauges in the notch with a real
+  Codex session (tagged Beta in Settings), a real 429 from Anthropic (the
+  backoff), a redirect from either server, the Keychain asking again after
+  Claude Code renews its login (reported every ~8 h, unverified), several
+  Claude Code profiles (`CLAUDE_CONFIG_DIR`, treated as one account), and
+  the info buttons in the real panel.
 - Shortlist from the Notchy comparison, deliberately not built to keep the
   app small: file shelf, listening ports.

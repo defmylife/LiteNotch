@@ -2514,11 +2514,16 @@ impl Core {
                         updated_ms: snap.updated_ms,
                         error: None,
                     };
-                    let mut sources: Vec<&WebReading> = [Some(&status), self.oauth_usage.as_ref()]
+                    // The status line is re-sent by idle sessions with the
+                    // numbers of their last answer, so arriving later does not
+                    // make it newer: a server reading from the last 10 minutes
+                    // comes first, the status line fills its gaps.
+                    let fresh = |r: &&WebReading| now.saturating_sub(r.updated_ms) <= 600_000;
+                    let oauth = self.oauth_usage.as_ref().filter(|r| r.updated_ms != 0);
+                    let sources: Vec<&WebReading> = [oauth.filter(fresh), Some(&status), oauth]
                         .into_iter()
                         .flatten()
                         .collect();
-                    sources.sort_by_key(|r| std::cmp::Reverse(r.updated_ms));
                     let pick = |f: fn(&WebReading) -> &Option<RateWindow>| {
                         sources.iter().find_map(|r| f(r).clone())
                     };
@@ -5735,9 +5740,24 @@ mod tests {
             T0,
         );
         oauth(&mut c, 30.0, T0 + 1000);
-        let g = c.view(T0 + 1000).compact.gauges;
+        // An idle session re-sends its old numbers after the server reading.
+        c.apply(
+            Input::Statusline(
+                json!({"rate_limits":{"seven_day":{"used_percentage":27.0,"resets_at":1_700_500_000}}})
+                    .to_string(),
+            ),
+            T0 + 2000,
+        );
+        let g = c.view(T0 + 2000).compact.gauges;
         assert_eq!((g[0].label.as_str(), g[0].used_pct), ("5h", 30.0));
-        assert_eq!((g[1].label.as_str(), g[1].used_pct), ("7d", 7.0), "newer");
+        assert_eq!(
+            (g[1].label.as_str(), g[1].used_pct),
+            ("7d", 7.0),
+            "the server's"
+        );
+        // Ten minutes on, the status line is the fresher source again.
+        let g = c.view(T0 + 2000 + 601_000).compact.gauges;
+        assert_eq!(g[1].used_pct, 27.0);
         // A failure keeps the numbers and says why.
         cmd(
             &mut c,

@@ -297,8 +297,11 @@ extension NotchGeometry {
     /// Left (icon) and right (text) wing of a peek beside a hardware notch,
     /// each fitted to its own content: a short line ("Relax") makes a small
     /// shape, and the song's artwork no longer sits in a wing as wide as its
-    /// title. Nil for anything that is not a peek.
-    public static func peekWings(for c: CompactView, island: Bool) -> (left: CGFloat, right: CGFloat)? {
+    /// title. The waiting dot, when on, follows the text on the right. Nil for
+    /// anything that is not a peek.
+    public static func peekWings(for c: CompactView, island: Bool, waiting: Bool = false) -> (
+        left: CGFloat, right: CGFloat
+    )? {
         guard let peek = c.peek, peek != .unknown else { return nil }
         let pad = island ? islandWingPadding : 12
         let icon: CGFloat
@@ -312,7 +315,8 @@ extension NotchGeometry {
         if peek == .timeWarning { return nil }
         let left = pad + icon + peekNotchGap
         let cap = island ? islandPeekTextMax : peekTextMax
-        let right = min(peekNotchGap + peekTextWidth(peekText(c)) + 2 + pad, cap)
+        let dot = waiting ? waitingDotSpace : 0
+        let right = min(peekNotchGap + peekTextWidth(peekText(c)) + 2 + pad, cap) + dot
         return (left, max(left, right))
     }
 
@@ -324,17 +328,19 @@ extension NotchGeometry {
     /// Space between two activities sharing a row.
     public static let rowPairSpace: CGFloat = 14
     public static let maxRowWidth: CGFloat = 340
+    /// Widest a peek's line may be in a row; past it the line scrolls.
+    public static let rowPeekTextMax: CGFloat = 200
 
     /// Width of one activity's value when it has the row to itself; text
     /// gets the room both wings and the gap had.
     static func rowValueWidth(_ c: CompactView) -> CGFloat {
         switch c.peek {
-        case .trackChanged: return 200
         // `10:00 left`.
         case .timeWarning: return 66
-        // A line that scrolls, like a song title.
-        case .move, .quote, .stillWorking, .eyeBreak: return 200
-        // The eye break's short line takes the `.nudge` width below.
+        // A line that scrolls past 200, as wide as it is below that, so
+        // "Blink" does not sit in a row made for a song title.
+        case .trackChanged, .move, .quote, .stillWorking, .eyeBreak:
+            return min(peekTextWidth(peekText(c)) + 2, rowPeekTextMax)
         case .unknown, nil: break
         }
         switch c.kind {
@@ -452,8 +458,8 @@ public struct NotchLayout: Equatable {
     /// (`NotchGeometry.peekWings`) and the shape is shifted (`shift`) so the
     /// camera housing stays between them.
     public func wings(for content: ClosedContent) -> (left: CGFloat, right: CGFloat) {
-        if hasNotch, !minimized, content.secondary == nil, !content.waiting, let p = content.primary,
-            let w = NotchGeometry.peekWings(for: p, island: island)
+        if hasNotch, !minimized, content.secondary == nil, let p = content.primary,
+            let w = NotchGeometry.peekWings(for: p, island: island, waiting: content.waiting)
         {
             return w
         }

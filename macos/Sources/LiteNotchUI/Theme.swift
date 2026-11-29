@@ -867,7 +867,9 @@ struct ProgressBar: View {
                     .frame(width: max(height, g.size.width * min(max(value, 0), 1)))
                     .opacity(value > 0 ? 1 : 0)
                 if let marker {
-                    Capsule().fill(NT.text1)
+                    // Inside the filled part the fill has the line's colour,
+                    // so there it takes the panel's colour and reads as a cut.
+                    Capsule().fill(marker <= value ? NT.panel : NT.text1)
                         .frame(width: 2, height: height)
                         .offset(x: min(max(g.size.width * marker - 1, 0), g.size.width - 2))
                 }

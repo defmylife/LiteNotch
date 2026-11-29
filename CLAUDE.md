@@ -41,6 +41,12 @@ open dist/LiteNotch.app
 Run one Rust test: `cargo test -p litenotch-core state::tests::<name>`.
 Regenerate the shell's fixtures after changing the view model:
 `cargo run -p litenotch-core --example fixtures -- macos/Fixtures`.
+Before/after PNG sheets of the closed notch (any fixture, the four layouts,
+with and without the dot): `scripts/sample-sheet.py --out <dir>` (defaults:
+peeks, `origin/main` vs the working tree; `--refs`, `--only`, `--layouts`,
+`--dot`, `--crop`). It runs `LiteNotchSnapshot --samples`
+(`SampleRenderer`) in a worktree per ref. The project skill `.claude/skills/sample-sheet` says
+which flags fit which request; extend the script rather than rewriting it.
 Drive the real runtime without the UI (end-to-end checks of hooks/CLI):
 `cargo run -p litenotch-app --example headless -- /tmp/ln-e2e allow`, then
 `LITENOTCH_SOCKET=/tmp/ln-e2e/litenotch.sock target/debug/litenotch status`.

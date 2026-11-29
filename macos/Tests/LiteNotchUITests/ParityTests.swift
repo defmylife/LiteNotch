@@ -44,6 +44,8 @@ final class ParityTests: XCTestCase {
         try check("closed_notch", ClosedNotchChoice.self)
         try check("shrink", ShrinkChoice.self)
         try check("material", MaterialChoice.self)
+        try check("gauge_style", GaugeStyle.self)
+        try check("gauge_colors", GaugeColors.self)
         try check("home_card", HomeCard.self)
         try check("day_icons", DayIcons.self)
         try check("body_show", BodyShow.self)
@@ -60,6 +62,10 @@ final class ParityTests: XCTestCase {
         try check("update_channel", UpdateChannel.self)
         try check("peek_kind", PeekKind.self)
         try check("activity_kind", ActivityKind.self)
+    }
+
+    func testTheTerminalListIsTheCores() throws {
+        XCTAssertEqual(ClaudeWebRefresher.terminalApps, try json("schema")["terminal_apps"] as? [String])
     }
 
     func testTheUpdateCommandIsTheCores() throws {
@@ -193,7 +199,7 @@ final class ParityTests: XCTestCase {
     ]
 
     func testEverySettingHasAControlOrAStatedReason() throws {
-        let src = try ["SettingsTab", "NotchPriority"].map {
+        let src = try ["SettingsTab", "NotchPriority", "AgentSettings"].map {
             try String(
                 contentsOf: URL(fileURLWithPath: #filePath)
                     .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()

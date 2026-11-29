@@ -9,6 +9,7 @@ use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
+use litenotch_core::agent::connector::Agent;
 use litenotch_core::agent::{Decision, HookOutcome};
 use litenotch_core::ipc::{Request, Response};
 use litenotch_core::media::parse_helper_line;
@@ -361,6 +362,7 @@ impl Loop {
         match msg {
             Msg::Shell(ShellCommand::Core(command)) => {
                 let utc_changed = matches!(command, Command::SetUtcOffset { .. });
+                let front_changed = matches!(command, Command::FrontApp { .. });
                 // The battery guard decides on the last reading it saw, and
                 // power is only polled while keep-awake is on. Read it now
                 // so turning keep-awake on is judged on the current state.
@@ -375,6 +377,12 @@ impl Loop {
                     }
                 }
                 self.apply(Input::Command(command), now);
+                // Codex reports its limits only in its session logs, so they
+                // are read again when the user comes back to it. Beta: not
+                // yet exercised with a real Codex session in front.
+                if front_changed && self.core.gauge_agent() == Some(Agent::Codex) {
+                    self.scan_wanted = true;
+                }
                 if utc_changed {
                     // Day boundaries moved: recount today's tokens.
                     self.scan_wanted = true;

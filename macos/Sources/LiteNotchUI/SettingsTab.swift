@@ -606,12 +606,7 @@ struct SettingsTab: View {
     /// Every agent first, each with its own Connect, then how they behave.
     @ViewBuilder private var agents: some View {
         SectionLabel(text: "Agents")
-        let installed = vm.agents.hooksInstalled ?? false
-        row("Claude Code", caption: installed ? "Connected \u{00B7} sessions, approvals, questions" : "Not connected") {
-            connectPill(
-                connected: installed, name: "Claude Code",
-                connect: { send(.hooksInstall) }, disconnect: { send(.hooksUninstall) })
-        }
+        AgentList(agent: $draft.agent, vm: vm, model: model)
         if let warning = AgentsText.otherCopies(
             found: vm.agents.otherCopies ?? 0,
             missing: vm.agents.otherCopiesMissing ?? 0)
@@ -623,57 +618,36 @@ struct SettingsTab: View {
                 .help("Removes the other copies\u{2019} hooks from Claude Code\u{2019}s settings. This copy stays connected.")
             }
         }
-        ForEach(vm.agents.connectors ?? []) { c in
-            row(c.name, caption: AgentsText.connectorCaption(c), tint: c.present ? NT.text1 : NT.text2) {
-                connectPill(
-                    connected: c.installed ?? false, name: c.name,
-                    connect: { send(.connectorInstall(agent: c.agent)) },
-                    disconnect: { send(.connectorUninstall(agent: c.agent)) })
-            }
-        }
         if let note = AgentsText.activityOnlyNote(vm.agents.connectors ?? []) {
             VText(note).nfont(.caption).foregroundStyle(NT.text2)
                 .fixedSize(horizontal: false, vertical: true)
         }
         Hairline().padding(.vertical, 2)
+        row("Limits in the notch", caption: "While that agent\u{2019}s app or terminal is in front.") {
+            SegmentedPill(
+                options: [(UsageNotchChoice.off, "Off"), (.ring, "Ring"), (.bar, "Bar")],
+                selection: Binding(
+                    get: { UsageNotchChoice(draft.agent) },
+                    set: { $0.apply(to: &draft.agent) }),
+                label: "Limits in the notch", height: 22)
+        }
+        row("Gauge colour", caption: "By usage: green while behind the reset line, orange past it, red when full.") {
+            SegmentedPill(
+                options: [(GaugeColors.accent, "Accent"), (.usage, "By usage")],
+                selection: Binding(
+                    get: { draft.agent.gaugeColors == .usage ? .usage : .accent },
+                    set: { draft.agent.gaugeColors = $0 }),
+                label: "Gauge colour", height: 22)
+        }
+        toggle(
+            "Alert near the limit", $draft.general.usageAlerts,
+            caption: "A notification when a limit is close.")
         toggle(
             "Show agent activity", $draft.agent.enabled,
             caption: "Sessions and requests from connected agents appear in the notch.")
         stepper(
             "Wait for my answer", $draft.agent.approvalTimeoutSecs, SettingsLimits.approvalSecs, step: 15, unit: "s",
             caption: "Then the agent asks in its terminal instead.")
-        let limits = vm.agents.statuslineInstalled ?? false
-        row(
-            "Claude Code usage limits",
-            caption: limits
-                ? "Shown in Agents \u{203A} Usage. Codex\u{2019}s show on their own."
-                : "Adds LiteNotch to Claude Code\u{2019}s status line; yours is kept."
-        ) {
-            if limits {
-                TextPill(title: "Stop showing", tint: NT.text2, height: 22) { send(.statuslineUninstall) }
-                    .help("Gives Claude Code its previous status line back")
-            } else {
-                TextPill(title: "Show", tint: NT.text1, height: 22) { send(.statuslineInstall) }
-                    .help("Makes LiteNotch Claude Code\u{2019}s status line, keeping the one you have")
-            }
-        }
-        toggle(
-            "Usage alerts", $draft.general.usageAlerts,
-            caption: "A notification when a Claude Code usage limit is close.")
-    }
-
-    private func connectPill(
-        connected: Bool, name: String, connect: @escaping () -> Void, disconnect: @escaping () -> Void
-    ) -> some View {
-        Group {
-            if connected {
-                TextPill(title: "Disconnect", tint: NT.text2, height: 22, action: disconnect)
-                    .help("Stop sending \(name) sessions to LiteNotch")
-            } else {
-                TextPill(title: "Connect", tint: NT.onAccent, background: NT.accent, height: 22, weight: .semibold, action: connect)
-                    .help("Adds LiteNotch to \(name)\u{2019}s settings. New sessions show up in Agents.")
-            }
-        }
     }
 
     @ViewBuilder private var keepAwake: some View {

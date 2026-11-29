@@ -93,6 +93,8 @@ public enum NotchGeometry {
         case .calendar: value = 62
         // Icon and `−125%` side by side on the left.
         case .day, .body: value = 78
+        // A ring and `100%` on each side.
+        case .usage: value = 64
         case .approval:
             let extra: CGFloat = compact.count > 1 ? 22 : 0
             value = textWidth(compact.value) + extra + 18
@@ -184,6 +186,7 @@ extension NotchGeometry {
         case .pomodoro, .caffeine, .timer, .calendar: value = 46
         // Icon and `−125%` side by side on the left.
         case .day, .body: value = 72
+        case .usage: value = 59
         // `+12:34` over time, or `Paused`.
         case .meeting: value = 52
         case .approval:
@@ -239,6 +242,8 @@ extension NotchGeometry {
         // `24:59` in 12 pt semibold digits is about 36 pt.
         case .pomodoro, .timer, .calendar: return 38
         case .day, .body: return 44
+        // Never shares the notch.
+        case .usage: return 0
         // `+12:34` over time; a pause mark when paused.
         case .meeting: return c.endsAtMs != nil ? 46 : 12
         case .caffeine: return c.endsAtMs != nil ? 38 : 0
@@ -337,6 +342,7 @@ extension NotchGeometry {
         // `1:24:59` in semibold digits.
         case .pomodoro, .caffeine, .timer, .calendar: return 48
         case .day, .body: return 50
+        case .usage: return 84
         case .meeting: return 54
         case .media: return 24
         case .approval: return textWidth(c.value, chars: 32) + (c.count > 1 ? 20 : 0)
@@ -409,7 +415,9 @@ public struct NotchLayout: Equatable {
     public static func shrinks(_ shrink: ShrinkChoice, content: ClosedContent, peek: Bool, hasNotch: Bool) -> Bool {
         switch shrink {
         case .whenEmpty: return !hasNotch && content.isEmpty
-        case .always: return !peek
+        // The usage gauges (shown only with "Limits in the notch" on) are
+        // asked for like a peek: the user turned them on to see them.
+        case .always: return !peek && content.primary?.kind != .usage
         case .off, .unknown: return false
         }
     }

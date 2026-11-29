@@ -212,6 +212,68 @@ pub struct AgentConfig {
     pub session_keep_secs: u64,
     /// Tool names allowed without asking.
     pub auto_allow_tools: Vec<String>,
+    /// While Claude or Codex is in front, the closed notch shows its 5-hour
+    /// and weekly limits as two gauges. Off by default.
+    pub usage_gauges: bool,
+    /// How each gauge is drawn.
+    pub gauge_style: GaugeStyle,
+    /// How each gauge is coloured.
+    pub gauge_colors: GaugeColors,
+    /// Claude.ai accounts whose limits LiteNotch reads. Only an id and a
+    /// name are kept here; the session key is in the Keychain, held by the
+    /// shell, and never reaches the core.
+    pub web_accounts: Vec<WebAccount>,
+    /// The account the Claude desktop app is signed in to.
+    pub web_active: Option<String>,
+    /// Fill in the terminal account's limits from Anthropic's usage
+    /// endpoint with Claude Code's saved login (read by the shell, never
+    /// renewed) when the status line has none or old ones. Off by default.
+    pub oauth_usage: bool,
+    /// Codex is one of the user's accounts (Settings › Usage): its limits
+    /// show in the notch while it is in front. Off by default.
+    pub codex_usage: bool,
+}
+
+/// A Claude.ai account the user added (Settings › Agents).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WebAccount {
+    /// Made by the shell; `[A-Za-z0-9-]`, 1 to 64 characters.
+    pub id: String,
+    /// The user's own name for it.
+    pub label: String,
+}
+
+/// Most Claude.ai accounts kept.
+pub const MAX_WEB_ACCOUNTS: usize = 8;
+const MAX_WEB_LABEL_CHARS: usize = 40;
+
+/// Whether `id` is a usable account id.
+pub fn valid_web_id(id: &str) -> bool {
+    (1..=64).contains(&id.len()) && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
+}
+
+/// How a usage gauge is drawn in the closed notch.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum GaugeStyle {
+    /// A ring and the percentage.
+    #[default]
+    Ring,
+    /// A bar, with a line where the window's time has got to.
+    Bar,
+}
+
+/// How a usage gauge is coloured in the closed notch.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum GaugeColors {
+    /// The accent, red from 90 %.
+    #[default]
+    Accent,
+    /// By usage against time: green while less of the window is used than
+    /// has passed (the fill behind the reset line), orange once past it,
+    /// red when full.
+    Usage,
 }
 
 impl Default for AgentConfig {
@@ -222,6 +284,15 @@ impl Default for AgentConfig {
             session_ttl_secs: 1800,
             session_keep_secs: 12 * 3600,
             auto_allow_tools: Vec::new(),
+            // Off for everyone coming from a version without them: in a
+            // terminal they would take the closed notch from a running timer.
+            usage_gauges: false,
+            gauge_style: GaugeStyle::Ring,
+            gauge_colors: GaugeColors::Accent,
+            web_accounts: Vec::new(),
+            web_active: None,
+            oauth_usage: false,
+            codex_usage: false,
         }
     }
 }
@@ -265,6 +336,28 @@ fn clamp_cfg(mut cfg: AgentConfig) -> AgentConfig {
         .approval_timeout_secs
         .clamp(MIN_APPROVAL_TIMEOUT_SECS, MAX_APPROVAL_TIMEOUT_SECS);
     cfg.session_keep_secs = cfg.session_keep_secs.max(cfg.session_ttl_secs);
+    let mut accounts: Vec<WebAccount> = Vec::new();
+    for a in cfg.web_accounts {
+        if valid_web_id(&a.id)
+            && !accounts.iter().any(|b| b.id == a.id)
+            && accounts.len() < MAX_WEB_ACCOUNTS
+        {
+            let label = hooks::truncate_chars(sanitize(&a.label).trim(), MAX_WEB_LABEL_CHARS);
+            accounts.push(WebAccount {
+                label: if label.is_empty() {
+                    "Claude.ai".into()
+                } else {
+                    label
+                },
+                id: a.id,
+            });
+        }
+    }
+    cfg.web_active = cfg
+        .web_active
+        .filter(|id| accounts.iter().any(|a| &a.id == id))
+        .or_else(|| accounts.first().map(|a| a.id.clone()));
+    cfg.web_accounts = accounts;
     cfg
 }
 

@@ -337,7 +337,7 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   cannot turn white.
   `appearance.shrink` (Settings › General › Shrink, also only without a notch):
   Off (default), WhenEmpty (nothing to show and no waiting dot) or Always
-  (except during a peek) turns the closed shape into a 120 x 8 pt strip
+  (except during a peek, or while the usage gauges show) turns the closed shape into a 120 x 8 pt strip
   flush with the top edge, in either style (`NotchLayout.minimized`,
   decided by `NotchLayout.shrinks`). With a hardware notch only Always
   is offered and it means "nothing beside the notch while closed": the
@@ -620,6 +620,84 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   quotas are on Google's servers), and asking for them would be a second
   outgoing request, so they have none. The Agents tab names each session's
   agent from its id prefix (`Format.agentName`).
+- **Usage gauges** (`agent.usage_gauges`, off by default, Settings ›
+  Agents › Limits in the notch: Off / Ring / Bar; proof of concept): the
+  shell reports the frontmost app's bundle id (`front_app`, on
+  `didActivateApplicationNotification` in `AgentAttentionObserver`, never
+  polled; kept in memory only). `Core::gauge_agent` picks whose limits to
+  show: Claude for Claude Desktop (`CLAUDE_APPS`), Codex for OpenAI's app
+  (`CODEX_APPS`, only with `codex_usage`), and for any other app the agent
+  of its most recent session (`litenotch_app`), or Claude for a known
+  terminal or editor with no session heard from yet (`TERMINAL_APPS`,
+  mirrored in the shell, checked by `ParityTests`). The closed notch then
+  shows `ActivityKind::Usage` alone: two gauges, the short window left and
+  the long one right (`UsageGauge.swift`), a ring with the percentage or a
+  bar (`gauge_style`), coloured by `gauge_colors`: the accent, red from
+  90 % (default), or by usage: green while the fill is behind the reset
+  line, orange past it, red when full (`UsageGauge.usageTint`; the closed
+  notch only, the panel's bars keep their own colours), each with a line for how
+  far the window is toward its reset, moved once a minute. It ranks after
+  a meeting or an event about to start, before everything else (a running
+  timer included: that is why it is off by default), is never the second
+  place, and keeps the notch open under Shrink Always. It is not in
+  `notch.order`. No limits known, no gauges.
+- **Where the numbers come from**: each source belongs to one account and
+  never lends numbers to another. A terminal: its status line and the
+  Claude Code login reading, a login reading from the last 10 minutes
+  first, the status line filling its gaps (idle sessions re-send old
+  numbers). Claude Desktop: its own sign-in, then its own status line (the
+  CLI marks each status line `litenotch_source` from
+  `CLAUDE_CODE_ENTRYPOINT`; the desktop app runs none today). Codex: its
+  session log, read again when Codex comes to the front. Claude Code leaves
+  a status line window out once its `resets_at` passes; `Usage::on_statusline`
+  keeps it as 0 % with the next reset unknown. `usage::parse_claude_web`
+  reads both servers' answers: `five_hour` / `seven_day` (`utilization`,
+  `resets_at`) or the newer `limits[]` rows (`kind` `session` / `weekly_all`,
+  `percent`); a window with no figure is 0 % (not started). Readings are in
+  memory only. Agents › Usage shows Claude Code, Claude Desktop and Codex.
+- **Settings › Agents is one list** (`AgentSettings.swift`, `AgentList`):
+  one row per agent with what it gives, its limit bars once read, and one
+  button. Connect sets up everything the agent can give and Disconnect
+  takes it all away: Claude Code = hooks + status line + the login reading
+  (`oauth_usage`, so Connect also means a Keychain read and requests to
+  api.anthropic.com); Claude Desktop = web account `claude-app` (limits
+  only; its sessions come through Claude Code's hooks); Codex = connector
+  + `codex_usage` (tagged Beta); Gemini CLI and Antigravity = activity only
+  ("keeps no limits"). An agent connected before limits existed shows
+  "Show limits" instead. Claude Code and Claude Desktop carry an info
+  button that says, before the click, what macOS will ask and what
+  allowing it means (`AccountsText.permission`). Below the list: Limits in
+  the notch, the usage alert, agent activity, and the approval wait.
+- **Claude Desktop's sign-in** (`ClaudeAppSignIn.swift`; the only web
+  account the shell can read, id `claude-app` in `agent.web_accounts`): at
+  each reading the shell decrypts Claude Desktop's own `sessionKey` and
+  `lastActiveOrg` cookies from `~/Library/Application Support/Claude/Cookies`
+  (Chromium: `v10`, AES-128-CBC, key PBKDF2-SHA1 of the Keychain item
+  `Claude Safe Storage` read with `/usr/bin/security`, salt `saltysalt`,
+  1003 rounds; database version 24+ prefixes 32 bytes of domain hash),
+  read-only (`immutable=1`, so a write in progress may give the previous
+  key), and asks `claude.ai/api/organizations/{lastActiveOrg}/usage`, else
+  each organization in turn (`ClaudeWeb.fetch`: ephemeral `URLSession`, no
+  cookie store, HTTPS, claude.ai only, 64 KB cap). Only the body reaches the
+  core (`claude_web_usage`). Read when Claude Desktop comes to the front, at
+  start, on Connect and on Refresh, at most once a minute; never on a timer.
+  Undocumented, so it may break.
+- **Claude Code login reading** (`agent.oauth_usage`, `ClaudeCodeLogin`):
+  the shell reads Claude Code's token from Keychain item `Claude
+  Code-credentials` with `/usr/bin/security`, calls
+  `api.anthropic.com/api/oauth/usage` (`anthropic-beta: oauth-2025-04-20`)
+  and sends only the body (`claude_oauth_usage`). Never renews the token
+  (refresh tokens are single-use; renewing would sign Claude Code out); an
+  expired one waits for Claude Code. When a terminal running Claude Code
+  comes to the front, when Agents › Usage opens, and on Connect, unless the
+  status line has a current reading from the last 3 minutes; at most every
+  3 minutes; after a 429 at least 5 minutes, doubling to 30, whatever
+  `Retry-After` says. Undocumented, so it may break.
+- **Both requests** refuse redirects (`NoRedirects`), so a key never follows
+  one to another host. When the Keychain cannot be read (a Deny, which macOS
+  does not remember for `security`, or nothing signed in), automatic
+  readings stop until the user presses Connect, Show limits or Refresh, so
+  macOS does not ask on every app switch.
 - **Lid choice and battery limit** (`caffeine::CaffeineConfig`): `lid_closed`
   is a saved setting, not an action. Turning keep awake on (`activate` from off)
   brings the lid with it when it is set (`apply_lid`), turning it off takes
@@ -781,6 +859,19 @@ command after changing the core.
     again in the shell, and is passed to `osascript` as an argument, never
     written into a script. The CLI drops any `litenotch_tty` already in a
     payload and adds its own.
+  - **Weakened on purpose for usage limits (needs the owner's agreement):**
+    connecting Claude Code or Claude Desktop makes LiteNotch read another
+    app's secret (Claude Code's login, Claude Desktop's cookie key) through
+    `/usr/bin/security`. If the user answers Always Allow, that permission
+    belongs to the `security` tool, not to LiteNotch, so any process of the
+    same user can then read the item without a prompt; for `Claude Safe
+    Storage` that unlocks all of Claude Desktop's cookies, not only the
+    `sessionKey`. The info buttons say so before the click. Reading the
+    Keychain from LiteNotch itself would keep the permission to LiteNotch
+    but asks again after every ad-hoc rebuild; that becomes the better
+    choice once the app has a Developer ID. The secrets themselves never
+    reach the core, the view model, the FFI JSON, disk or a log, and are
+    sent only to claude.ai / api.anthropic.com.
   - The socket lives in a 0700 directory with mode 0600; server and CLI both
     check the peer uid. A request line must arrive within 5 s in total.
 - **A view that never finishes building hangs the whole app** (main
@@ -820,7 +911,7 @@ command after changing the core.
 - Tests must not write to the user's real pasteboard, `~/.claude`, or
   `~/Library/Application Support/LiteNotch`; use `store::temp_dir` and the
   `FakePorts` harness in `crates/app/src/runtime.rs`.
-- **The one outgoing request is the update check** (`core::update`,
+- **Outgoing requests: the update check, claude.ai once Claude Desktop is connected, and api.anthropic.com once Claude Code is connected from Settings › Agents** (Connect is the consent; see the usage notes). The update check (`core::update`,
   `platform::update`): `Effect::CheckUpdate` runs `/usr/bin/curl` (HTTPS only,
   10 s, size-limited, a generic user agent, no identifier or version sent) against
   GitHub's releases API for this repository only, from the "Check for updates"
@@ -984,5 +1075,14 @@ the plain animation.
   manager's clamshell-changed message, only while the mode is on. Checked
   with a fake lid in tests and the watcher's start/stop on this Mac, not yet
   with a real lid closing.
+- Usage limits (branch `poc/usage-gauges`), tried in the running app: the
+  Claude Desktop's sign-in (real claude.ai answer, Team plan), Claude Code's
+  login reading (real Anthropic answer), the gauges in the closed notch for
+  both, the Agents list. Not tried: Codex gauges in the notch with a real
+  Codex session (tagged Beta in Settings), a real 429 from Anthropic (the
+  backoff), a redirect from either server, the Keychain asking again after
+  Claude Code renews its login (reported every ~8 h, unverified), several
+  Claude Code profiles (`CLAUDE_CONFIG_DIR`, treated as one account), and
+  the info buttons in the real panel.
 - Shortlist from the Notchy comparison, deliberately not built to keep the
   app small: file shelf, listening ports.

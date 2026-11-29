@@ -67,7 +67,17 @@ fn offline(name: &str) -> Fixture {
 }
 
 fn run(fx: &Fixture, args: &[&str], stdin: &str) -> Output {
-    let mut child = Command::new(BIN)
+    run_as(fx, args, stdin, None)
+}
+
+/// `entrypoint`: the `CLAUDE_CODE_ENTRYPOINT` Claude Code would set.
+fn run_as(fx: &Fixture, args: &[&str], stdin: &str, entrypoint: Option<&str>) -> Output {
+    let mut cmd = Command::new(BIN);
+    cmd.env_remove("CLAUDE_CODE_ENTRYPOINT");
+    if let Some(e) = entrypoint {
+        cmd.env("CLAUDE_CODE_ENTRYPOINT", e);
+    }
+    let mut child = cmd
         .args(args)
         .env("LITENOTCH_SOCKET", &fx.socket)
         .env("CLAUDE_CONFIG_DIR", fx.dir.join("claude"))
@@ -226,6 +236,32 @@ fn statusline_prints_usage_and_forwards_the_input() {
         panic!("{seen:?}")
     };
     assert_eq!(payload["rate_limits"]["five_hour"]["used_percentage"], 42);
+    assert_eq!(payload["litenotch_source"], "cli");
+}
+
+#[test]
+fn statusline_names_the_desktop_app_and_never_trusts_the_payload() {
+    let fx = serve("cli-sl-desk", |_| {
+        Some(Response::Statusline {
+            text: String::new(),
+        })
+    });
+    run_as(
+        &fx,
+        &["statusline"],
+        r#"{"litenotch_source":"desktop"}"#,
+        Some("cli"),
+    );
+    run_as(&fx, &["statusline"], "{}", Some("claude-desktop"));
+    let seen = fx.seen.lock().unwrap();
+    let sources: Vec<_> = seen
+        .iter()
+        .map(|r| match r {
+            Request::Statusline { payload } => payload["litenotch_source"].clone(),
+            other => panic!("{other:?}"),
+        })
+        .collect();
+    assert_eq!(sources, ["cli", "desktop"]);
 }
 
 #[test]

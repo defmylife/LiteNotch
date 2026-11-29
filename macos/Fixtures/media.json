@@ -304,7 +304,9 @@
         "resets_at_ms": 1794700000000
       },
       "updated_ms": 1794400060000
-    }
+    },
+    "web": [],
+    "oauth": null
   },
   "caffeine": {
     "mode": "off",
@@ -474,7 +476,14 @@
       "approval_timeout_secs": 120,
       "session_ttl_secs": 1800,
       "session_keep_secs": 43200,
-      "auto_allow_tools": []
+      "auto_allow_tools": [],
+      "usage_gauges": false,
+      "gauge_style": "ring",
+      "gauge_colors": "accent",
+      "web_accounts": [],
+      "web_active": null,
+      "oauth_usage": false,
+      "codex_usage": false
     },
     "analytics": {
       "enabled": true,

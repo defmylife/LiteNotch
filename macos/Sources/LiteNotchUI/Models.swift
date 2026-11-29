@@ -17,7 +17,7 @@ private func decodeLenient<E: LenientEnum>(_ decoder: Decoder) throws -> E {
 }
 
 public enum ActivityKind: String, LenientEnum, CaseIterable {
-    case idle, approval, banner, pomodoro, media, caffeine, agent, meeting, timer, calendar, nudge, day, body, unknown
+    case idle, approval, banner, pomodoro, media, caffeine, agent, meeting, timer, calendar, nudge, day, body, usage, unknown
     static var unknownCase: ActivityKind { .unknown }
     public init(from decoder: Decoder) throws { self = try decodeLenient(decoder) }
 }
@@ -383,6 +383,79 @@ public struct AgentConfig: Codable, Equatable {
     /// A session with no event for this long is forgotten (no control for it).
     public var sessionKeepSecs: Int
     public var autoAllowTools: [String]
+    /// Two gauges (5 hours, a week) in the closed notch while Claude or
+    /// Codex is in front.
+    public var usageGauges: Bool = false
+    public var gaugeStyle: GaugeStyle = .ring
+    public var gaugeColors: GaugeColors = .accent
+    /// Claude.ai accounts; their session keys are in the Keychain only.
+    public var webAccounts: [WebAccount] = []
+    /// The account the Claude desktop app is signed in to.
+    public var webActive: String? = nil
+    /// Read the terminal account's limits with Claude Code's saved login.
+    public var oauthUsage: Bool = false
+    /// Codex is one of the user's accounts: its limits show in the notch.
+    public var codexUsage: Bool = false
+
+    enum CodingKeys: String, CodingKey {
+        case enabled, approvalTimeoutSecs, sessionTtlSecs, sessionKeepSecs, autoAllowTools, usageGauges, gaugeStyle,
+            gaugeColors
+        case webAccounts, webActive, oauthUsage, codexUsage
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(enabled, forKey: .enabled)
+        try c.encode(approvalTimeoutSecs, forKey: .approvalTimeoutSecs)
+        try c.encode(sessionTtlSecs, forKey: .sessionTtlSecs)
+        try c.encode(sessionKeepSecs, forKey: .sessionKeepSecs)
+        try c.encode(autoAllowTools, forKey: .autoAllowTools)
+        try c.encode(usageGauges, forKey: .usageGauges)
+        try c.encode(gaugeStyle, forKey: .gaugeStyle)
+        try c.encode(gaugeColors, forKey: .gaugeColors)
+        try c.encode(webAccounts, forKey: .webAccounts)
+        try c.encode(webActive, forKey: .webActive)
+        try c.encode(oauthUsage, forKey: .oauthUsage)
+        try c.encode(codexUsage, forKey: .codexUsage)
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        enabled = try c.decode(Bool.self, forKey: .enabled)
+        approvalTimeoutSecs = try c.decode(Int.self, forKey: .approvalTimeoutSecs)
+        sessionTtlSecs = try c.decode(Int.self, forKey: .sessionTtlSecs)
+        sessionKeepSecs = try c.decode(Int.self, forKey: .sessionKeepSecs)
+        autoAllowTools = try c.decode([String].self, forKey: .autoAllowTools)
+        usageGauges = try c.decodeIfPresent(Bool.self, forKey: .usageGauges) ?? false
+        gaugeStyle = (try? c.decodeIfPresent(GaugeStyle.self, forKey: .gaugeStyle)) ?? .ring
+        gaugeColors = (try? c.decodeIfPresent(GaugeColors.self, forKey: .gaugeColors)) ?? .accent
+        webAccounts = (try? c.decodeIfPresent([WebAccount].self, forKey: .webAccounts)) ?? []
+        webActive = try? c.decodeIfPresent(String.self, forKey: .webActive)
+        oauthUsage = (try? c.decodeIfPresent(Bool.self, forKey: .oauthUsage)) ?? false
+        codexUsage = (try? c.decodeIfPresent(Bool.self, forKey: .codexUsage)) ?? false
+    }
+}
+
+/// A Claude.ai account the user added (`agent::WebAccount`).
+public struct WebAccount: Codable, Equatable, Identifiable {
+    public var id: String
+    public var label: String
+
+    public init(id: String, label: String) { self.id = id; self.label = label }
+}
+
+/// How a usage gauge is coloured (`agent::GaugeColors`).
+public enum GaugeColors: String, LenientEnum, CaseIterable {
+    case accent, usage, unknown
+    static var unknownCase: GaugeColors { .unknown }
+    public init(from decoder: Decoder) throws { self = try decodeLenient(decoder) }
+}
+
+/// How a usage gauge is drawn (`agent::GaugeStyle`).
+public enum GaugeStyle: String, LenientEnum, CaseIterable {
+    case ring, bar, unknown
+    static var unknownCase: GaugeStyle { .unknown }
+    public init(from decoder: Decoder) throws { self = try decodeLenient(decoder) }
 }
 
 public struct AnalyticsConfig: Codable, Equatable {
@@ -648,10 +721,12 @@ public struct CompactView: Codable, Equatable {
     public var count: Int
     /// Set while this is shown for a moment only.
     public var peek: PeekKind?
+    /// `.usage` only: the short window, then the long one.
+    public var gauges: [LimitGauge]
 
     public init(
         kind: ActivityKind, title: String, value: String, endsAtMs: Int?, totalSecs: Int?,
-        count: Int, peek: PeekKind? = nil
+        count: Int, peek: PeekKind? = nil, gauges: [LimitGauge] = []
     ) {
         self.kind = kind
         self.title = title
@@ -660,6 +735,48 @@ public struct CompactView: Codable, Equatable {
         self.totalSecs = totalSecs
         self.count = count
         self.peek = peek
+        self.gauges = gauges
+    }
+
+    enum CodingKeys: String, CodingKey { case kind, title, value, endsAtMs, totalSecs, count, peek, gauges }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        kind = try c.decode(ActivityKind.self, forKey: .kind)
+        title = try c.decode(String.self, forKey: .title)
+        value = try c.decode(String.self, forKey: .value)
+        endsAtMs = try c.decodeIfPresent(Int.self, forKey: .endsAtMs)
+        totalSecs = try c.decodeIfPresent(Int.self, forKey: .totalSecs)
+        count = try c.decode(Int.self, forKey: .count)
+        peek = try c.decodeIfPresent(PeekKind.self, forKey: .peek)
+        gauges = (try? c.decodeIfPresent([LimitGauge].self, forKey: .gauges)) ?? []
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(kind, forKey: .kind)
+        try c.encode(title, forKey: .title)
+        try c.encode(value, forKey: .value)
+        try c.encode(endsAtMs, forKey: .endsAtMs)
+        try c.encode(totalSecs, forKey: .totalSecs)
+        try c.encode(count, forKey: .count)
+        try c.encode(peek, forKey: .peek)
+        if !gauges.isEmpty { try c.encode(gauges, forKey: .gauges) }
+    }
+}
+
+/// One usage-limit window drawn as a gauge (`state::LimitGauge`).
+public struct LimitGauge: Codable, Equatable {
+    /// `5h`, `7d`.
+    public var label: String
+    /// 0 to 100.
+    public var usedPct: Double
+    public var resetsAtMs: Int?
+    /// The window's length, for the line that marks how far through it is.
+    public var windowMins: Int
+
+    public init(label: String, usedPct: Double, resetsAtMs: Int? = nil, windowMins: Int = 300) {
+        self.label = label; self.usedPct = usedPct; self.resetsAtMs = resetsAtMs; self.windowMins = windowMins
     }
 }
 
@@ -1004,6 +1121,20 @@ public struct UsageSnapshot: Codable, Equatable {
     public var summary: String
     /// Codex's own limits, read from its session logs; nil until found.
     public var codex: AgentLimits? = nil
+    /// Each Claude.ai account's limits, in the order of the settings.
+    public var web: [WebUsage] = []
+    /// Claude Code's login read from Anthropic's usage endpoint, when on.
+    public var oauth: WebUsage? = nil
+}
+
+/// One Claude.ai account's limits as last read (`usage::WebUsage`).
+public struct WebUsage: Codable, Equatable, Identifiable {
+    public var id: String
+    public var label: String
+    public var fiveHour: RateWindow?
+    public var sevenDay: RateWindow?
+    public var updatedMs: Int
+    public var error: String?
 }
 
 /// Another agent's usage limits (today only Codex reports them).
@@ -1049,6 +1180,8 @@ extension UsageSnapshot {
         projects = (try? c.decodeIfPresent([UsageShare].self, forKey: .projects)) ?? []
         summary = (try? c.decodeIfPresent(String.self, forKey: .summary)) ?? ""
         codex = try? c.decodeIfPresent(AgentLimits.self, forKey: .codex)
+        web = (try? c.decodeIfPresent([WebUsage].self, forKey: .web)) ?? []
+        oauth = try? c.decodeIfPresent(WebUsage.self, forKey: .oauth)
     }
 }
 

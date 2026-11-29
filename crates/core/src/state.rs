@@ -4,6 +4,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::agent::connector::Agent;
 use crate::agent::hooks::truncate_chars;
 use crate::agent::{
     sanitize, AgentConfig, AgentSession, AgentStatus, Agents, Decision, HookEvent, HookKind,
@@ -28,7 +29,8 @@ use crate::notify::{
 };
 use crate::pomodoro::{Phase, Pomodoro, PomodoroConfig, PomodoroEvent, PomodoroStats, RunState};
 use crate::update::{Release, Update, UpdateView};
-use crate::usage::{local_day_start_ms, Usage, UsageRecord, UsageSnapshot};
+use crate::usage::{local_day_start_ms, RateWindow, Usage, UsageRecord, UsageSnapshot, WebUsage};
+use std::collections::BTreeMap;
 
 mod presentation;
 use presentation::Peek;
@@ -505,6 +507,26 @@ pub enum Command {
     AgentSeen {
         session_id: String,
     },
+    /// The app now in front (its bundle id), so the closed notch can show
+    /// the usage gauges of the AI app the user is working in.
+    FrontApp {
+        bundle_id: Option<String>,
+    },
+    /// What Anthropic's usage endpoint answered for Claude Code's own login
+    /// (the terminal's account): the body, or why there is none. The token
+    /// stays in the shell.
+    ClaudeOauthUsage {
+        body: Option<String>,
+        error: Option<String>,
+    },
+    /// What claude.ai answered for one of `agent.web_accounts`: the body of
+    /// its usage answer, or why there is none. The session key stays in
+    /// the shell.
+    ClaudeWebUsage {
+        account: String,
+        body: Option<String>,
+        error: Option<String>,
+    },
     /// The user asked whether a newer LiteNotch exists.
     UpdateCheck,
     /// The user answered the questions of a pending `AskUserQuestion`.
@@ -660,6 +682,10 @@ pub enum ActivityKind {
     /// span, so the shell draws the level; standing still (away) there is
     /// no end and `value` is the level ("48%").
     Body,
+    /// Two usage-limit gauges (5 hours, a week) of the AI app in front:
+    /// `title` names the provider, `gauges` holds the two windows. Never
+    /// ranked: it shows only while that app is the frontmost one.
+    Usage,
     /// Not one this version knows (settings written by a newer one).
     #[serde(other)]
     Unknown,
@@ -678,7 +704,55 @@ pub struct CompactView {
     /// Set while this is a peek: shown for a moment, then the activity
     /// underneath returns.
     pub peek: Option<PeekKind>,
+    /// `ActivityKind::Usage` only: the short window, then the long one.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub gauges: Vec<LimitGauge>,
 }
+
+/// One usage-limit window drawn as a gauge in the closed notch.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct LimitGauge {
+    /// `5h`, `7d`.
+    pub label: String,
+    /// 0 to 100; 0 once the window has reset.
+    pub used_pct: f32,
+    pub resets_at_ms: Option<u64>,
+    /// The window's length, so the shell can mark how far through it is.
+    pub window_mins: u32,
+}
+
+/// One Claude.ai account's last reading (`Command::ClaudeWebUsage`).
+#[derive(Debug, Clone, Default, PartialEq)]
+struct WebReading {
+    five_hour: Option<RateWindow>,
+    seven_day: Option<RateWindow>,
+    updated_ms: u64,
+    error: Option<String>,
+}
+
+/// Bundle ids of the Claude desktop app.
+pub const CLAUDE_APPS: [&str; 1] = ["com.anthropic.claudefordesktop"];
+/// Terminals and editors where Claude Code (or Codex) usually runs: with
+/// one in front, the gauges show even before a session there has sent a
+/// hook (sessions are forgotten when LiteNotch restarts).
+pub const TERMINAL_APPS: [&str; 12] = [
+    "com.apple.Terminal",
+    "com.googlecode.iterm2",
+    "com.mitchellh.ghostty",
+    "com.github.wez.wezterm",
+    "dev.warp.Warp-Stable",
+    "net.kovidgoyal.kitty",
+    "org.alacritty",
+    "co.zeit.hyper",
+    "com.microsoft.VSCode",
+    "com.todesktop.230313mzl4w4u92",
+    "dev.zed.Zed",
+    "com.jetbrains.intellij",
+];
+
+/// Bundle ids of OpenAI's apps that run Codex (ChatGPT.app ships as
+/// `com.openai.codex`).
+pub const CODEX_APPS: [&str; 2] = ["com.openai.codex", "com.openai.chat"];
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PomodoroView {
@@ -834,6 +908,14 @@ pub struct Core {
     usage_alerted: [u8; 2],
     hooks_installed: Option<bool>,
     other_copies: (u32, u32),
+    /// Bundle id of the frontmost app, from the shell. Not saved.
+    front_app: Option<String>,
+    /// Claude.ai readings by account id. Not saved.
+    web_usage: BTreeMap<String, WebReading>,
+    /// The desktop app's own status line, if it runs one. Not saved.
+    desktop_status: Option<WebReading>,
+    /// The usage endpoint's answer for Claude Code's login. Not saved.
+    oauth_usage: Option<WebReading>,
     statusline_installed: Option<bool>,
     connectors: Vec<crate::agent::connector::ConnectorView>,
     dirty: bool,
@@ -961,6 +1043,10 @@ impl Core {
             usage_alerted: [0; 2],
             hooks_installed: None,
             other_copies: (0, 0),
+            front_app: None,
+            web_usage: BTreeMap::new(),
+            desktop_status: None,
+            oauth_usage: None,
             statusline_installed: None,
             connectors: Vec::new(),
             dirty: false,
@@ -1084,7 +1170,27 @@ impl Core {
                 }
             }
             Input::Statusline(json) => {
-                if self.usage.on_statusline(&json, now).is_ok() {
+                // The desktop app may be signed in to another account: its
+                // status line, if it ever runs one, is kept apart. Not seen
+                // in practice: the desktop app runs no status line today.
+                let from_desktop = serde_json::from_str::<serde_json::Value>(&json)
+                    .ok()
+                    .and_then(|v| {
+                        v.get(crate::usage::SOURCE_KEY)?
+                            .as_str()
+                            .map(|s| s == "desktop")
+                    })
+                    .unwrap_or(false);
+                if from_desktop {
+                    if let Some((five, seven)) = crate::usage::statusline_windows(&json) {
+                        self.desktop_status = Some(WebReading {
+                            five_hour: five,
+                            seven_day: seven,
+                            updated_ms: now,
+                            error: None,
+                        });
+                    }
+                } else if self.usage.on_statusline(&json, now).is_ok() {
                     self.usage_alerts(now);
                 }
             }
@@ -1412,6 +1518,63 @@ impl Core {
                     fx.push(Effect::CheckUpdate);
                 }
             }
+            Command::FrontApp { bundle_id } => {
+                // Only a plausible bundle id is kept; it never leaves memory.
+                self.front_app = bundle_id.filter(|b| {
+                    !b.is_empty()
+                        && b.len() <= 255
+                        && b.chars()
+                            .all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-')
+                });
+            }
+            Command::ClaudeOauthUsage { body, error } => {
+                if self.settings.agent.oauth_usage {
+                    let entry = self.oauth_usage.get_or_insert_with(WebReading::default);
+                    match body.as_deref().and_then(crate::usage::parse_claude_web) {
+                        Some((five, seven)) => {
+                            *entry = WebReading {
+                                five_hour: five,
+                                seven_day: seven,
+                                updated_ms: now,
+                                error: None,
+                            };
+                        }
+                        None => {
+                            let why = error.unwrap_or_else(|| "Unexpected answer".into());
+                            entry.error = Some(truncate_chars(&sanitize(&why), 80));
+                        }
+                    }
+                }
+            }
+            Command::ClaudeWebUsage {
+                account,
+                body,
+                error,
+            } => {
+                let known = self
+                    .settings
+                    .agent
+                    .web_accounts
+                    .iter()
+                    .any(|a| a.id == account);
+                if known {
+                    let entry = self.web_usage.entry(account).or_default();
+                    match body.as_deref().and_then(crate::usage::parse_claude_web) {
+                        Some((five, seven)) => {
+                            *entry = WebReading {
+                                five_hour: five,
+                                seven_day: seven,
+                                updated_ms: now,
+                                error: None,
+                            };
+                        }
+                        None => {
+                            let why = error.unwrap_or_else(|| "Unexpected answer".into());
+                            entry.error = Some(truncate_chars(&sanitize(&why), 80));
+                        }
+                    }
+                }
+            }
             Command::AgentSeen { session_id } => {
                 if self.agents.sessions().iter().any(|s| s.id == session_id) {
                     self.notify
@@ -1515,6 +1678,12 @@ impl Core {
         settings.notify = self.notify.config().clone();
         settings.caffeine = self.caffeine.config().clone();
         settings.agent = self.agents.config().clone();
+        if !settings.agent.oauth_usage {
+            self.oauth_usage = None;
+        }
+        let accounts = &settings.agent.web_accounts;
+        self.web_usage
+            .retain(|id, _| accounts.iter().any(|a| &a.id == id));
         settings.calendar = self.calendar.config().clone();
         settings.peek = settings.peek.sanitized();
         self.settings = settings;
@@ -2061,6 +2230,36 @@ impl Core {
                 usage.updated_ms -= usage.updated_ms % 60_000;
                 // The model name comes from outside like any other text shown.
                 usage.model = usage.model.map(|m| truncate_chars(&sanitize(&m), 60));
+                usage.web = self
+                    .settings
+                    .agent
+                    .web_accounts
+                    .iter()
+                    .map(|a| {
+                        let r = self.web_usage.get(&a.id).cloned().unwrap_or_default();
+                        WebUsage {
+                            id: a.id.clone(),
+                            label: a.label.clone(),
+                            five_hour: r.five_hour,
+                            seven_day: r.seven_day,
+                            updated_ms: r.updated_ms - r.updated_ms % 60_000,
+                            error: r.error,
+                        }
+                    })
+                    .collect();
+                // The Usage tab and the status line text show the same
+                // terminal numbers as the gauges.
+                let (five, seven) = self.terminal_windows(&usage, now);
+                usage.five_hour = five;
+                usage.seven_day = seven;
+                usage.oauth = self.oauth_usage.as_ref().map(|r| WebUsage {
+                    id: "claude-code".into(),
+                    label: "Claude Code login".into(),
+                    five_hour: r.five_hour.clone(),
+                    seven_day: r.seven_day.clone(),
+                    updated_ms: r.updated_ms - r.updated_ms % 60_000,
+                    error: r.error.clone(),
+                });
                 usage
             },
             caffeine,
@@ -2116,6 +2315,7 @@ impl Core {
             total_secs: None,
             count: 0,
             peek: None,
+            gauges: Vec::new(),
         };
         if let Some(request) = agents.pending.first() {
             let approval = CompactView {
@@ -2233,12 +2433,187 @@ impl Core {
                 .position(|k| *k == c.kind)
                 .unwrap_or(usize::MAX)
         });
+        // The usage gauges of the AI app in front come right after what
+        // other people wait on (a meeting, an event about to start).
+        if let Some(gauge) = self.usage_gauge(now) {
+            let at = live
+                .iter()
+                .take_while(|c| matches!(c.kind, ActivityKind::Meeting | ActivityKind::Calendar))
+                .count();
+            live.insert(at, gauge);
+        }
         let mut live = live.into_iter();
         let first = live
             .next()
             .unwrap_or_else(|| view(ActivityKind::Idle, "", ""));
-        let second = live.next().filter(|_| notch.two_places);
+        // The gauges fill both sides, so they never share the notch.
+        let second = if first.kind == ActivityKind::Usage {
+            None
+        } else {
+            live.find(|c| c.kind != ActivityKind::Usage)
+                .filter(|_| notch.two_places)
+        };
         (first, second)
+    }
+
+    /// Whose usage the closed notch shows for the app in front: Claude for
+    /// the Claude desktop app, Codex for OpenAI's app, and for any other
+    /// app (a terminal, an editor) the agent of its most recent session.
+    pub fn gauge_agent(&self) -> Option<Agent> {
+        if !self.settings.agent.enabled || !self.settings.agent.usage_gauges {
+            return None;
+        }
+        let front = self.front_app.as_deref()?;
+        if CLAUDE_APPS.contains(&front) {
+            return Some(Agent::Claude);
+        }
+        // Beta: the Codex gauges are unit-tested only; not yet seen in the
+        // running app against a real Codex session (Settings tags it Beta).
+        let codex = self.settings.agent.codex_usage;
+        if CODEX_APPS.contains(&front) {
+            return codex.then_some(Agent::Codex);
+        }
+        let session = self
+            .agents
+            .sessions()
+            .iter()
+            .filter(|s| s.status != AgentStatus::Ended && s.app.as_deref() == Some(front))
+            .max_by_key(|s| s.last_event_ms);
+        let Some(session) = session else {
+            // A known terminal with no session heard from yet: Claude Code.
+            return TERMINAL_APPS.contains(&front).then_some(Agent::Claude);
+        };
+        match session.id.split_once(':').map(|(p, _)| p) {
+            Some("codex") => codex.then_some(Agent::Codex),
+            Some(_) => None,
+            None => Some(Agent::Claude),
+        }
+    }
+
+    /// The terminal account's two windows: its status line and the Claude
+    /// Code login reading. The status line is re-sent by idle sessions with
+    /// the numbers of their last answer, so arriving later does not make it
+    /// newer: a login reading from the last 10 minutes comes first, the
+    /// status line fills its gaps, an older login reading fills the rest.
+    fn terminal_windows(
+        &self,
+        snap: &UsageSnapshot,
+        now: u64,
+    ) -> (Option<RateWindow>, Option<RateWindow>) {
+        let status = WebReading {
+            five_hour: snap.five_hour.clone(),
+            seven_day: snap.seven_day.clone(),
+            updated_ms: snap.updated_ms,
+            error: None,
+        };
+        let fresh = |r: &&WebReading| now.saturating_sub(r.updated_ms) <= 600_000;
+        let oauth = self.oauth_usage.as_ref().filter(|r| r.updated_ms != 0);
+        let sources: Vec<&WebReading> = [oauth.filter(fresh), Some(&status), oauth]
+            .into_iter()
+            .flatten()
+            .collect();
+        let pick = |f: fn(&WebReading) -> &Option<RateWindow>| {
+            sources
+                .iter()
+                .find_map(|r| f(r).clone())
+                .map(|w| crate::usage::reset_if_passed(w, now))
+        };
+        (pick(|r| &r.five_hour), pick(|r| &r.seven_day))
+    }
+
+    /// The two gauges for `gauge_agent`, or nothing while its limits are
+    /// unknown.
+    fn usage_gauge(&self, now: u64) -> Option<CompactView> {
+        let agent = self.gauge_agent()?;
+        let snap = self.usage.snapshot(now);
+        let gauge = |mins: u32, used: f32, resets: Option<u64>| LimitGauge {
+            // Whole days or hours, written without `is_multiple_of` (newer
+            // than the oldest supported Rust) or `%` (Clippy asks for it).
+            label: if mins / 1440 * 1440 == mins {
+                format!("{}d", mins / 1440)
+            } else if mins / 60 * 60 == mins {
+                format!("{}h", mins / 60)
+            } else {
+                format!("{mins}m")
+            },
+            used_pct: if resets.is_some_and(|r| r <= now) {
+                0.0
+            } else {
+                used.clamp(0.0, 100.0)
+            },
+            resets_at_ms: resets.filter(|r| *r > now),
+            window_mins: mins,
+        };
+        let gauges: Vec<LimitGauge> = match agent {
+            Agent::Claude => {
+                // The desktop app: the account it is signed in to (the
+                // active Claude.ai one), else the terminal's status line.
+                // A terminal: the status line first.
+                let desktop = self
+                    .front_app
+                    .as_deref()
+                    .is_some_and(|f| CLAUDE_APPS.contains(&f));
+                // Each source belongs to one account, and nothing says the
+                // desktop app and the terminal use the same one, so neither
+                // borrows the other's numbers. The desktop app: its
+                // Claude.ai account, else its own status line. A terminal:
+                // its status line and Claude Code's login reading, the newer
+                // first for each window.
+                let both = |r: &WebReading| {
+                    (r.five_hour.is_some() || r.seven_day.is_some())
+                        .then(|| (r.five_hour.clone(), r.seven_day.clone()))
+                };
+                let (five, seven) = if desktop {
+                    self.settings
+                        .agent
+                        .web_active
+                        .as_ref()
+                        .and_then(|id| self.web_usage.get(id))
+                        .and_then(both)
+                        .or_else(|| self.desktop_status.as_ref().and_then(both))?
+                } else {
+                    let (five, seven) = self.terminal_windows(&snap, now);
+                    if five.is_none() && seven.is_none() {
+                        return None;
+                    }
+                    (five, seven)
+                };
+                [(300, five), (10_080, seven)]
+                    .into_iter()
+                    .filter_map(|(m, w)| w.map(|w| gauge(m, w.used_pct, w.resets_at_ms)))
+                    .collect()
+            }
+            Agent::Codex => {
+                let limits = snap.codex.as_ref()?;
+                let mut windows: Vec<_> = [&limits.primary, &limits.secondary]
+                    .into_iter()
+                    .flatten()
+                    .collect();
+                windows.sort_by_key(|w| w.window_mins);
+                windows
+                    .into_iter()
+                    .map(|w| gauge(w.window_mins, w.used_pct, w.resets_at_ms))
+                    .collect()
+            }
+            _ => return None,
+        };
+        if gauges.is_empty() {
+            return None;
+        }
+        Some(CompactView {
+            kind: ActivityKind::Usage,
+            title: match agent {
+                Agent::Codex => "Codex",
+                _ => "Claude",
+            }
+            .to_string(),
+            value: String::new(),
+            ends_at_ms: None,
+            total_secs: None,
+            count: 0,
+            peek: None,
+            gauges,
+        })
     }
 }
 
@@ -5302,5 +5677,410 @@ mod tests {
             c.view(T0).inbox.banner.expect("shown").source,
             "update (script)"
         );
+    }
+
+    /// The app in front, with the gauges turned on (off by default).
+    fn front(c: &mut Core, app: &str) {
+        if !c.settings().agent.usage_gauges {
+            set(c, |s| s.agent.usage_gauges = true);
+        }
+        cmd(
+            c,
+            Command::FrontApp {
+                bundle_id: Some(app.into()),
+            },
+            T0,
+        );
+    }
+
+    fn claude_limits(c: &mut Core) {
+        c.apply(
+            Input::Statusline(
+                json!({"rate_limits":{
+                    "five_hour":{"used_percentage":42.4,"resets_at":1_700_010_000},
+                    "seven_day":{"used_percentage":18.0,"resets_at":1_700_500_000}}})
+                .to_string(),
+            ),
+            T0,
+        );
+    }
+
+    /// The desktop app's own status line, as the CLI marks it.
+    fn desktop_limits(c: &mut Core) {
+        c.apply(
+            Input::Statusline(
+                json!({"litenotch_source":"desktop","rate_limits":{
+                    "five_hour":{"used_percentage":42.4,"resets_at":1_700_010_000},
+                    "seven_day":{"used_percentage":18.0,"resets_at":1_700_500_000}}})
+                .to_string(),
+            ),
+            T0,
+        );
+    }
+
+    #[test]
+    fn a_window_past_its_reset_shows_zero_until_the_next_reading() {
+        let mut c = core();
+        claude_limits(&mut c); // 5h resets at 1_700_010_000 s
+        let later = 1_700_010_000_000 + 60_000;
+        // Claude Code leaves the reset window out of the next status line.
+        c.apply(
+            Input::Statusline(
+                json!({"rate_limits":{"seven_day":{"used_percentage":19.0,"resets_at":1_700_500_000}}})
+                    .to_string(),
+            ),
+            later,
+        );
+        let u = c.view(later).usage;
+        let five = u.five_hour.unwrap();
+        assert_eq!((five.used_pct, five.resets_at_ms), (0.0, None));
+        assert_eq!(u.seven_day.unwrap().used_pct, 19.0);
+        // No rate_limits at all (an API key): nothing is carried over.
+        c.apply(Input::Statusline("{}".into()), later + 1);
+        assert!(c.view(later + 1).usage.five_hour.is_none());
+    }
+
+    #[test]
+    fn the_desktop_status_line_stays_out_of_the_terminal_numbers() {
+        let mut c = core();
+        desktop_limits(&mut c);
+        assert!(
+            c.view(T0).usage.five_hour.is_none(),
+            "Usage tab is the terminal's"
+        );
+        front(&mut c, "com.anthropic.claudefordesktop");
+        assert_eq!(c.view(T0).compact.gauges[0].used_pct, 42.4);
+    }
+
+    #[test]
+    fn claude_code_login_fills_in_the_terminal_and_the_newer_reading_wins() {
+        let mut c = core();
+        let oauth = |c: &mut Core, five: f64, at: u64| {
+            cmd(
+                c,
+                Command::ClaudeOauthUsage {
+                    body: Some(
+                        json!({"five_hour":{"utilization":five,"resets_at":"2023-11-15T03:00:00Z"},
+                               "seven_day":{"utilization":7.0,"resets_at":null}})
+                        .to_string(),
+                    ),
+                    error: None,
+                },
+                at,
+            );
+        };
+        oauth(&mut c, 30.0, T0);
+        assert!(c.view(T0).usage.oauth.is_none(), "off by default: ignored");
+        set(&mut c, |s| s.agent.oauth_usage = true);
+        c.hook(
+            &json!({"hook_event_name":"UserPromptSubmit","session_id":"s1","cwd":"/w",
+                    "litenotch_app":"com.apple.Terminal"})
+            .to_string(),
+            T0,
+        );
+        front(&mut c, "com.apple.Terminal");
+        // Only the week from the status line; the 5 hours from the login.
+        c.apply(
+            Input::Statusline(
+                json!({"rate_limits":{"seven_day":{"used_percentage":27.0,"resets_at":1_700_500_000}}})
+                    .to_string(),
+            ),
+            T0,
+        );
+        oauth(&mut c, 30.0, T0 + 1000);
+        // An idle session re-sends its old numbers after the server reading.
+        c.apply(
+            Input::Statusline(
+                json!({"rate_limits":{"seven_day":{"used_percentage":27.0,"resets_at":1_700_500_000}}})
+                    .to_string(),
+            ),
+            T0 + 2000,
+        );
+        let g = c.view(T0 + 2000).compact.gauges;
+        assert_eq!((g[0].label.as_str(), g[0].used_pct), ("5h", 30.0));
+        assert_eq!(
+            (g[1].label.as_str(), g[1].used_pct),
+            ("7d", 7.0),
+            "the server's"
+        );
+        // Ten minutes on, the status line is the fresher source again.
+        let g = c.view(T0 + 2000 + 601_000).compact.gauges;
+        assert_eq!(g[1].used_pct, 27.0);
+        // A failure keeps the numbers and says why.
+        cmd(
+            &mut c,
+            Command::ClaudeOauthUsage {
+                body: None,
+                error: Some("Rate limited".into()),
+            },
+            T0 + 2000,
+        );
+        let o = c.view(T0 + 2000).usage.oauth.unwrap();
+        assert_eq!(o.error.as_deref(), Some("Rate limited"));
+        assert_eq!(o.five_hour.unwrap().used_pct, 30.0);
+        // Turned off: forgotten.
+        set(&mut c, |s| s.agent.oauth_usage = false);
+        assert!(c.view(T0).usage.oauth.is_none());
+    }
+
+    #[test]
+    fn claude_desktop_in_front_shows_two_gauges() {
+        let mut c = core();
+        claude_limits(&mut c);
+        // The terminal's numbers are never shown for the desktop app.
+        front(&mut c, "com.anthropic.claudefordesktop");
+        assert_eq!(c.view(T0).compact.kind, ActivityKind::Idle);
+        front(&mut c, "com.apple.finder");
+        desktop_limits(&mut c);
+        assert_eq!(c.view(T0).compact.kind, ActivityKind::Idle);
+        front(&mut c, "com.anthropic.claudefordesktop");
+        let v = c.view(T0);
+        assert_eq!(v.compact.kind, ActivityKind::Usage);
+        assert_eq!(v.compact.title, "Claude");
+        let g: Vec<_> = v
+            .compact
+            .gauges
+            .iter()
+            .map(|g| (g.label.as_str(), g.used_pct))
+            .collect();
+        assert_eq!(g, [("5h", 42.4), ("7d", 18.0)]);
+        assert_eq!(v.compact_secondary, None);
+        // Another app in front: gone.
+        front(&mut c, "com.apple.finder");
+        assert_eq!(c.view(T0).compact.kind, ActivityKind::Idle);
+        // Turned off in Settings: never.
+        front(&mut c, "com.anthropic.claudefordesktop");
+        set(&mut c, |s| s.agent.usage_gauges = false);
+        assert_eq!(c.view(T0).compact.kind, ActivityKind::Idle);
+    }
+
+    #[test]
+    fn no_gauges_while_the_limits_are_unknown_or_the_bundle_id_is_odd() {
+        let mut c = core();
+        front(&mut c, "com.anthropic.claudefordesktop");
+        assert_eq!(c.view(T0).compact.kind, ActivityKind::Idle);
+        claude_limits(&mut c);
+        front(&mut c, "com.anthropic.claudefordesktop\n");
+        assert_eq!(c.view(T0).compact.kind, ActivityKind::Idle);
+        cmd(&mut c, Command::FrontApp { bundle_id: None }, T0);
+        assert_eq!(c.gauge_agent(), None);
+    }
+
+    #[test]
+    fn a_terminal_shows_the_agent_of_its_latest_session() {
+        use crate::usage::{AgentLimits, LimitWindow};
+        let mut c = core();
+        set(&mut c, |s| s.agent.codex_usage = true);
+        claude_limits(&mut c);
+        let window = |pct: f32, mins: u32, resets: u64| LimitWindow {
+            used_pct: pct,
+            window_mins: mins,
+            resets_at_ms: Some(resets),
+        };
+        c.apply(
+            Input::CodexLimits(AgentLimits {
+                // Listed long window first: still drawn short, then long.
+                primary: Some(window(60.0, 10_080, T0 + 86_400_000)),
+                secondary: Some(window(90.0, 300, T0 - 1)),
+                updated_ms: T0,
+            }),
+            T0,
+        );
+        let session = |c: &mut Core, id: &str, at: u64| {
+            c.hook(
+                &json!({"hook_event_name":"UserPromptSubmit","session_id":id,"cwd":"/w/api",
+                        "litenotch_app":"com.mitchellh.ghostty"})
+                .to_string(),
+                at,
+            );
+        };
+        front(&mut c, "com.example.editor");
+        assert_eq!(c.gauge_agent(), None, "not a terminal, no session there");
+        front(&mut c, "com.mitchellh.ghostty");
+        assert_eq!(
+            c.gauge_agent(),
+            Some(Agent::Claude),
+            "a terminal before any hook"
+        );
+        session(&mut c, "s1", T0);
+        assert_eq!(c.gauge_agent(), Some(Agent::Claude));
+        session(&mut c, "codex:s2", T0 + 10);
+        assert_eq!(c.gauge_agent(), Some(Agent::Codex));
+        let v = c.view(T0 + 10);
+        assert_eq!(v.compact.title, "Codex");
+        let g: Vec<_> = v
+            .compact
+            .gauges
+            .iter()
+            .map(|g| (g.label.as_str(), g.used_pct))
+            .collect();
+        // The 5-hour window has reset since Codex last wrote it.
+        assert_eq!(g, [("5h", 0.0), ("7d", 60.0)]);
+        assert_eq!(
+            v.compact.gauges[0].resets_at_ms, None,
+            "a reset already passed"
+        );
+        assert_eq!(v.compact.gauges[1].window_mins, 10_080);
+        session(&mut c, "gemini:s3", T0 + 20);
+        assert_eq!(c.gauge_agent(), None, "Gemini keeps no limits");
+    }
+
+    #[test]
+    fn gauges_follow_an_event_and_never_share_the_notch() {
+        let mut c = with_calendar();
+        desktop_limits(&mut c);
+        cmd(&mut c, Command::TimerSet { secs: 600 }, T0);
+        cmd(&mut c, Command::TimerToggle, T0);
+        front(&mut c, "com.anthropic.claudefordesktop");
+        let v = c.view(T0);
+        assert_eq!(v.compact.kind, ActivityKind::Usage);
+        assert_eq!(v.compact_secondary, None, "the gauges fill both sides");
+        cmd(
+            &mut c,
+            Command::CalendarEvents {
+                events: vec![event("e", "Stand-up", T0 + 60_000, 15)],
+            },
+            T0,
+        );
+        cmd(&mut c, Command::NotifyDismissBanner, T0);
+        let v = c.view(T0);
+        assert_eq!(v.compact.kind, ActivityKind::Calendar);
+        assert_eq!(
+            v.compact_secondary.map(|s| s.kind),
+            Some(ActivityKind::Timer),
+            "skipped as the second place"
+        );
+    }
+
+    fn web_accounts(c: &mut Core, ids: &[(&str, &str)]) {
+        set(c, |s| {
+            s.agent.web_accounts = ids
+                .iter()
+                .map(|(id, label)| crate::agent::WebAccount {
+                    id: (*id).into(),
+                    label: (*label).into(),
+                })
+                .collect()
+        });
+    }
+
+    fn web_reading(c: &mut Core, account: &str, five: f64, at: u64) {
+        cmd(
+            c,
+            Command::ClaudeWebUsage {
+                account: account.into(),
+                body: Some(
+                    json!({"five_hour":{"utilization":five,"resets_at":"2023-11-15T03:00:00Z"},
+                           "seven_day":{"utilization":10.0,"resets_at":"2023-11-20T00:00:00Z"}})
+                    .to_string(),
+                ),
+                error: None,
+            },
+            at,
+        );
+    }
+
+    #[test]
+    fn web_accounts_are_checked_and_the_first_is_active() {
+        let mut c = core();
+        web_accounts(
+            &mut c,
+            &[
+                ("a-1", " Work\u{202E} "),
+                ("bad id", "x"),
+                ("a-1", "again"),
+                ("b", ""),
+            ],
+        );
+        let a = &c.settings().agent;
+        let kept: Vec<_> = a
+            .web_accounts
+            .iter()
+            .map(|w| (w.id.as_str(), w.label.as_str()))
+            .collect();
+        assert_eq!(kept, [("a-1", "Work\u{FFFD}"), ("b", "Claude.ai")]);
+        assert_eq!(a.web_active.as_deref(), Some("a-1"));
+        set(&mut c, |s| s.agent.web_active = Some("gone".into()));
+        assert_eq!(c.settings().agent.web_active.as_deref(), Some("a-1"));
+    }
+
+    #[test]
+    fn the_desktop_app_shows_its_claude_ai_account_and_a_terminal_its_status_line() {
+        let mut c = core();
+        web_accounts(&mut c, &[("home", "Home"), ("work", "Work")]);
+        set(&mut c, |s| s.agent.web_active = Some("work".into()));
+        claude_limits(&mut c); // the terminal's: 42.4 %
+        web_reading(&mut c, "home", 5.0, T0);
+        web_reading(&mut c, "work", 77.0, T0);
+        front(&mut c, "com.anthropic.claudefordesktop");
+        assert_eq!(c.view(T0).compact.gauges[0].used_pct, 77.0);
+        c.hook(
+            &json!({"hook_event_name":"UserPromptSubmit","session_id":"s1","cwd":"/w",
+                    "litenotch_app":"com.apple.Terminal"})
+            .to_string(),
+            T0,
+        );
+        front(&mut c, "com.apple.Terminal");
+        assert_eq!(c.view(T0).compact.gauges[0].used_pct, 42.4);
+        let v = c.view(T0);
+        let web: Vec<_> = v
+            .usage
+            .web
+            .iter()
+            .map(|w| (w.label.as_str(), w.five_hour.as_ref().map(|f| f.used_pct)))
+            .collect();
+        assert_eq!(web, [("Home", Some(5.0)), ("Work", Some(77.0))]);
+    }
+
+    #[test]
+    fn web_readings_need_a_known_account_and_failures_keep_the_last_numbers() {
+        let mut c = core();
+        web_reading(&mut c, "nobody", 50.0, T0);
+        assert!(c.view(T0).usage.web.is_empty());
+        web_accounts(&mut c, &[("home", "Home")]);
+        web_reading(&mut c, "home", 50.0, T0);
+        cmd(
+            &mut c,
+            Command::ClaudeWebUsage {
+                account: "home".into(),
+                body: None,
+                error: Some("Session key expired\u{0007}".into()),
+            },
+            T0 + 1,
+        );
+        let w = &c.view(T0).usage.web[0];
+        assert_eq!(w.error.as_deref(), Some("Session key expired\u{FFFD}"));
+        assert_eq!(w.five_hour.as_ref().map(|f| f.used_pct), Some(50.0));
+        // The desktop app shows it.
+        front(&mut c, "com.anthropic.claudefordesktop");
+        assert_eq!(c.view(T0).compact.gauges[0].used_pct, 50.0);
+        // Removing the account forgets its numbers.
+        web_accounts(&mut c, &[]);
+        web_accounts(&mut c, &[("home", "Home")]);
+        assert_eq!(c.view(T0).usage.web[0].updated_ms, 0);
+    }
+
+    #[test]
+    fn codex_shows_only_once_added_as_an_account() {
+        let mut c = core();
+        front(&mut c, "com.openai.codex");
+        assert_eq!(c.gauge_agent(), None);
+        set(&mut c, |s| s.agent.codex_usage = true);
+        assert_eq!(c.gauge_agent(), Some(Agent::Codex));
+    }
+
+    #[test]
+    fn gauges_are_off_until_turned_on() {
+        let mut c = core();
+        claude_limits(&mut c);
+        cmd(
+            &mut c,
+            Command::FrontApp {
+                bundle_id: Some("com.apple.Terminal".into()),
+            },
+            T0,
+        );
+        assert_eq!(c.gauge_agent(), None, "upgrading users see no change");
+        assert_eq!(c.view(T0).compact.kind, ActivityKind::Idle);
     }
 }

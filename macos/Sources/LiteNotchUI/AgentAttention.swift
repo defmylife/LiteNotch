@@ -68,7 +68,16 @@ public final class AgentAttentionObserver {
             forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
         ) { [weak self] note in
             let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+            self?.model?.send(.frontApp(bundleId: app?.bundleIdentifier))
+            self?.model?.claudeWeb.appCameForward(app?.bundleIdentifier)
             self?.cameForward(app?.bundleIdentifier)
+        }
+        model.send(.frontApp(bundleId: frontmost()))
+        // The first view model arrives a moment after start; read for the
+        // app already in front then.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
+            guard let self else { return }
+            self.model?.claudeWeb.appCameForward(self.frontmost())
         }
         // A session that starts waiting while the user is already in its
         // terminal: no app comes forward, so look now.

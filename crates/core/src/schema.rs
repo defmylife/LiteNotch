@@ -10,7 +10,7 @@
 
 use serde_json::{json, Value};
 
-use crate::agent::AgentStatus;
+use crate::agent::{AgentStatus, GaugeColors, GaugeStyle};
 use crate::body::BodyShow;
 use crate::caffeine::{AwakeMode, LidState};
 use crate::calendar::AttendeeStatus;
@@ -107,6 +107,7 @@ pub fn schema() -> Value {
     json!({
         "limits": limits(),
         "sounds": SOUNDS,
+        "terminal_apps": crate::state::TERMINAL_APPS,
         "brew_command": BREW_COMMAND,
         "brew_command_beta": BREW_COMMAND_BETA,
         "enums": {
@@ -115,6 +116,8 @@ pub fn schema() -> Value {
             "closed_notch": variants!(ClosedNotch: Dark, Theme),
             "shrink": variants!(Shrink: Off, WhenEmpty, Always),
             "material": variants!(Material: Solid, Glass),
+            "gauge_style": variants!(GaugeStyle: Ring, Bar),
+            "gauge_colors": variants!(GaugeColors: Accent, Usage),
             "home_card": variants!(HomeCard: Media, Day, Auto, Body),
             "body_show": variants!(BodyShow: Both, Water),
             "day_icons": variants!(DayIcons: Sun, Tree),
@@ -131,7 +134,7 @@ pub fn schema() -> Value {
             "attendee_status": variants!(AttendeeStatus: Accepted, Declined, Tentative, Pending, Unknown),
             "peek_kind": variants!(PeekKind: TrackChanged, TimeWarning, EyeBreak, Move, Quote, StillWorking),
             "activity_kind": variants!(ActivityKind: Idle, Approval, Banner, Pomodoro, Media, Caffeine, Agent,
-                Meeting, Timer, Calendar, Nudge, Day, Body, Unknown),
+                Meeting, Timer, Calendar, Nudge, Day, Body, Usage, Unknown),
         },
     })
 }

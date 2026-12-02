@@ -113,6 +113,12 @@ you.
 
 <img src="docs/preview/agents.gif" width="680" alt="Sessions from Claude Code and Codex, the waiting dot in the closed notch, and the limits of both on the usage page">
 
+**Usage limits in the closed notch** (Settings › Agents › Limits in the
+notch: Ring or Bar, off by default): while Claude Code, Claude Desktop or
+Codex is in front, two gauges show how much of the five-hour (**5**) and
+weekly (**W**) windows you have used, with a mark for how far each window
+is toward its reset.
+
 Settings files, the command line and usage limits: [details](docs/guide.md#3-coding-agents).
 
 ## Music
@@ -178,7 +184,7 @@ Theme, accent colour, the **Island** style and Liquid Glass, all in
 
 ## Permissions and privacy
 
-LiteNotch works without any permission. Four optional features ask macOS for
+LiteNotch works without any permission. Five optional features ask macOS for
 one:
 
 | Feature | Asks for |
@@ -187,10 +193,21 @@ one:
 | Raising a session's terminal tab | Control of Terminal or iTerm2 |
 | Calendar | Full Access to calendars |
 | Keep awake with the lid closed | Your password, once each time LiteNotch starts |
+| Usage limits for Claude Code / Claude Desktop | Keychain access to that app's sign-in |
 
-Everything stays on your Mac. The only internet request is the update check,
-when you ask for it (or turn on **Check automatically**); it sends no
-identifier.
+Everything else stays on your Mac. LiteNotch makes only these internet
+requests:
+
+| Request | To | When | What is sent |
+|---|---|---|---|
+| Update check | `api.github.com` (HTTPS GET, this repository's releases) | When you press **Check for updates**, or once a day with **Check automatically** on (off by default) | Nothing about you: no identifier, no version, a generic user agent. Nothing is downloaded or installed. |
+| Claude Code usage limits | `api.anthropic.com` | Only after **Connect** in Settings › Agents; when a terminal running Claude Code comes to the front, at most every 3 minutes | Claude Code's login token, read from the Keychain |
+| Claude Desktop usage limits | `claude.ai` | Only after **Connect** in Settings › Agents; when Claude Desktop comes to the front, at most once a minute | Claude Desktop's sign-in cookie |
+
+The keys go only to their own server and are never stored, logged or
+followed through a redirect. If you answer **Always Allow** when macOS asks
+for the Keychain, it is granted to the `security` tool, so other programs of
+yours could read that item too.
 
 ## Known limits
 

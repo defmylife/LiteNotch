@@ -813,16 +813,12 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   clippy, tests under coverage, the app build, Swift tests, the footprint
   budget, and keeps the built app as an artifact for 14 days.
 - `.github/workflows/codeql.yml` is code scanning (Actions, C, Rust, Swift)
-  of `main`, weekly (Mondays) and on demand from the Actions tab (run it by
-  hand before a release), and of pull requests. The Swift scan takes about
-  19 minutes, so a pull request gets it only when it changes `macos/` or
-  the workflow (a `changes` job decides; the other languages take a few
-  minutes and always run). Decided Nov 2026: before that, pull requests
-  never got Swift, so a Swift change was first scanned after merging. A
-  pull request without the Swift scan shows "1 configuration not found"
-  on the "CodeQL" check, because GitHub compares it with `main`'s scans,
-  which include Swift: neutral, not a required check, nothing to do. The
-  repository is public, so the macOS runner costs nothing but time.
+  of `main` only, weekly (Mondays) and on demand from the Actions tab
+  (run it by hand before a release). Pull requests are not scanned
+  (Dec 2026): the scans ran on every pull request and the Swift one takes
+  about 19 minutes, too much runner time for the owner. A change is first
+  scanned in the next weekly run after merging, so run it by hand after a
+  risky merge.
   The workflow exists because GitHub's
   default CodeQL setup cannot build the Swift shell: that needs the Rust
   static library first, which this workflow builds before CodeQL starts
@@ -1080,8 +1076,9 @@ the plain animation.
   ahead would push reminders out of the core's 50 and would cost
   view-model size even with the panel closed (Nov 2026; numbers in How it
   works).
-- CodeQL scans Swift on pull requests that change Swift, not on all of
-  them and not never (Nov 2026; see Releasing).
+- CodeQL scans `main` weekly only, not pull requests (Dec 2026; see
+  Releasing). Scanning pull requests, Swift only when it changed, was
+  tried in Nov 2026 and dropped for its runner cost.
 
 ## Not done yet
 

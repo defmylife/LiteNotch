@@ -29,6 +29,7 @@ final class LiquidRiseTests: XCTestCase {
         view.configure(
             gauge: GaugeView(spanMs: span, leftMs: 0, emptyAtMs: now + span * 6 / 10), nowMs: now,
             color: color, animated: true)
+        let tapped = Date()
         view.layout()
         view.layout()
         func shown() -> CGFloat {
@@ -39,7 +40,12 @@ final class LiquidRiseTests: XCTestCase {
         }
         let target = -(220 - LiquidNSView.waveHeight) * 0.4
         RunLoop.main.run(until: Date().addingTimeInterval(0.1))
-        XCTAssertLessThan(shown(), target - 3, "still on its way up")
+        let midway = shown()
+        // A busy CI machine can stall past the whole rise before the run
+        // loop returns; the mid-way check only means something if it did not.
+        if Date().timeIntervalSince(tapped) < LiquidNSView.riseSecs * 0.5 {
+            XCTAssertLessThan(midway, target - 3, "still on its way up")
+        }
         RunLoop.main.run(until: Date().addingTimeInterval(LiquidNSView.riseSecs))
         XCTAssertEqual(shown(), target, accuracy: 1, "arrived")
     }

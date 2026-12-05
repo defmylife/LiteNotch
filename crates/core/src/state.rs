@@ -30,9 +30,11 @@ use crate::notify::{
 use crate::pomodoro::{Phase, Pomodoro, PomodoroConfig, PomodoroEvent, PomodoroStats, RunState};
 use crate::update::{Release, Update, UpdateView};
 use crate::usage::{local_day_start_ms, RateWindow, Usage, UsageRecord, UsageSnapshot, WebUsage};
+use crate::wellness::{PersistedWellness, Slot, Wellness, WellnessConfig, WellnessView};
 use std::collections::BTreeMap;
 
 mod presentation;
+mod wellness;
 use presentation::Peek;
 pub use presentation::{
     PeekConfig, PeekKind, BREAK_LINES, EYE_LINES, EYE_MS, NUDGE_MS, PEEK_MS, STRETCH_LINES,
@@ -254,6 +256,10 @@ pub struct Settings {
     pub peek: PeekConfig,
     pub day: DayConfig,
     pub body: BodyConfig,
+    /// Left out while untouched, so a file or view model of someone who
+    /// never turned wellness on is the same as before it existed.
+    #[serde(skip_serializing_if = "WellnessConfig::is_default")]
+    pub wellness: WellnessConfig,
 }
 
 /// The system alert sounds a timer can end with.
@@ -384,6 +390,9 @@ pub struct Persisted {
     pub colors: Vec<String>,
     /// The countdown timer's last length.
     pub timer_secs: Option<u32>,
+    /// Wellness history (`wellness`): its own section, never analytics.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub wellness: Option<PersistedWellness>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -566,6 +575,28 @@ pub enum Command {
     BodyDrink,
     /// One stretching movement: fills the stretch gauge a little.
     BodyStretch,
+    /// The morning (`am`) or evening (`pm`) mood, 1 to 5.
+    WellnessMood {
+        slot: Slot,
+        value: u8,
+    },
+    /// The morning's one line.
+    WellnessIntention {
+        text: String,
+    },
+    /// The evening's answer to one of `wellness::REVIEW_QUESTIONS`.
+    WellnessReview {
+        question: u8,
+        text: String,
+    },
+    /// "Another prompt".
+    WellnessPromptNext,
+    /// "Not today" / "Skip tonight".
+    WellnessSkip {
+        slot: Slot,
+    },
+    /// "Copy for Notion": today as Markdown on the pasteboard.
+    WellnessCopyDiary,
 }
 
 /// A clock jump this long, with the lid shut and closed-lid mode on, means
@@ -868,6 +899,10 @@ pub struct ViewModel {
     pub day: Option<DayView>,
     /// The water and stretch gauges, while either is on.
     pub body: Option<BodyView>,
+    /// Check-in, plant, week and the user's own numbers, while wellness is
+    /// on; left out otherwise.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wellness: Option<WellnessView>,
     /// Colours picked from the screen, newest first.
     pub colors: Vec<String>,
     pub analytics: Vec<FeatureCount>,
@@ -946,6 +981,7 @@ pub struct Core {
     idle_wanted: bool,
     /// Still-working reminders given in the current break.
     break_nags: u8,
+    wellness: Wellness,
 }
 
 impl Default for Core {
@@ -990,8 +1026,10 @@ impl Core {
             meeting,
             colors,
             timer_secs,
+            wellness,
             ..
         } = saved;
+        let wellness = Wellness::from_persisted(settings.wellness.clone(), wellness);
         // A Move reminder saved by an earlier version becomes both gauges.
         let body = match settings.peek.move_mins {
             0 => settings.body.clone().normalized(),
@@ -1066,6 +1104,7 @@ impl Core {
             update: Update::default(),
             idle_wanted: false,
             break_nags: 0,
+            wellness,
         }
     }
 
@@ -1083,6 +1122,7 @@ impl Core {
             meeting: Some(self.meeting.saved()),
             colors: self.colors.clone(),
             timer_secs: Some(self.timer.duration_secs()),
+            wellness: self.wellness.to_persisted(),
         }
     }
 
@@ -1125,6 +1165,7 @@ impl Core {
             self.peek_deadline(),
             self.day_wake,
             self.usage_wake,
+            self.wellness.next_deadline(),
             self.update
                 .next_deadline(self.settings.general.check_updates),
         ]
@@ -1497,7 +1538,9 @@ impl Core {
                         .iter()
                         .any(|r| r.id == request_id && r.truncated);
                 let decision = if blocked { Decision::Pass } else { decision };
+                let kind = self.decision_kind(&request_id, decision);
                 if let Some(resolved) = self.agents.decide(&request_id, decision, now) {
+                    self.dirty |= self.wellness.decision(kind, now, self.utc_offset_secs);
                     self.count(
                         match decision {
                             Decision::Allow => Feature::AgentAllow,
@@ -1515,6 +1558,7 @@ impl Core {
             } => {
                 if let Some(resolved) = self.agents.answer(&request_id, &answers, now) {
                     self.count(Feature::AgentAllow, now);
+                    self.wellness_answered(now);
                     fx.push(Effect::Resolve(resolved));
                 }
             }
@@ -1525,12 +1569,14 @@ impl Core {
             }
             Command::FrontApp { bundle_id } => {
                 // Only a plausible bundle id is kept; it never leaves memory.
+                let before = self.front_app.take();
                 self.front_app = bundle_id.filter(|b| {
                     !b.is_empty()
                         && b.len() <= 255
                         && b.chars()
                             .all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-')
                 });
+                self.wellness_front_app(before, now);
             }
             Command::ClaudeOauthUsage { body, error } => {
                 if self.settings.agent.oauth_usage {
@@ -1621,12 +1667,23 @@ impl Core {
             Command::SetSettings { settings } => self.set_settings(*settings, now, fx),
             Command::ScreenAway { away } => self.away = away,
             Command::BodyDrink => {
-                self.body.drink(!self.is_away(), now);
+                let drank = self.body.drink(!self.is_away(), now).is_some();
+                self.dirty |= drank && self.wellness.water(now, self.utc_offset_secs);
             }
             Command::BodyStretch => {
-                self.body.stretch(!self.is_away(), now);
+                let moved = self.body.stretch(!self.is_away(), now).is_some();
+                self.dirty |= moved && self.wellness.stretch(now, self.utc_offset_secs);
             }
-            Command::PanelOpened => self.count(Feature::PanelOpen, now),
+            Command::PanelOpened => {
+                self.count(Feature::PanelOpen, now);
+                self.dirty |= self.wellness.panel_opened(now, self.utc_offset_secs);
+            }
+            Command::WellnessMood { .. }
+            | Command::WellnessIntention { .. }
+            | Command::WellnessReview { .. }
+            | Command::WellnessPromptNext
+            | Command::WellnessSkip { .. }
+            | Command::WellnessCopyDiary => self.wellness_command(cmd, now, fx),
             Command::TabOpened { tab } => self.count(
                 match tab {
                     Tab::Home => Feature::TabHome,
@@ -1673,6 +1730,9 @@ impl Core {
         settings.day = settings.day.normalized();
         settings.body = settings.body.normalized();
         self.body.set_config(&settings.body, !self.is_away(), now);
+        self.dirty |=
+            self.wellness
+                .set_config(settings.wellness.clone(), now, self.utc_offset_secs);
         if !settings.media.enabled {
             self.media.set(None);
         }
@@ -1736,6 +1796,7 @@ impl Core {
         let events = self.notify.tick(now);
         self.notify_events(events, now);
         self.settle_peeks(now);
+        self.settle_wellness(now);
         if self
             .update
             .auto_due(self.settings.general.check_updates, now)
@@ -1822,6 +1883,7 @@ impl Core {
                 }
                 Phase::ShortBreak | Phase::LongBreak => {
                     self.break_done(now);
+                    self.dirty |= self.wellness.break_done(now, self.utc_offset_secs);
                     self.ended = true;
                     ("Break over", "Ready for the next focus?")
                 }
@@ -2277,6 +2339,9 @@ impl Core {
             calendar: self.calendar.view(now),
             day: day::today(&self.settings.day, now, self.utc_offset_secs),
             body: self.body.view(),
+            wellness: self
+                .wellness
+                .view(now, self.utc_offset_secs, &self.settings.day),
             colors: self.colors.clone(),
             analytics: self
                 .analytics

@@ -23,6 +23,8 @@ use crate::state::{
     Shrink, Tab, ThemeChoice, SOUNDS,
 };
 use crate::update::{Channel, UpdateStatus, BREW_COMMAND, BREW_COMMAND_BETA};
+use crate::wellness::prompts::Theme;
+use crate::wellness::{Bookend, InsightKind, Slot};
 
 /// A value no setting accepts: what is kept is the upper limit.
 const HUGE: u64 = 4_000_000_000;
@@ -135,6 +137,11 @@ pub fn schema() -> Value {
             "peek_kind": variants!(PeekKind: TrackChanged, TimeWarning, EyeBreak, Move, Quote, StillWorking),
             "activity_kind": variants!(ActivityKind: Idle, Approval, Banner, Pomodoro, Media, Caffeine, Agent,
                 Meeting, Timer, Calendar, Nudge, Day, Body, Usage, Unknown),
+            "wellness_slot": variants!(Slot: Am, Pm),
+            "wellness_bookend": variants!(Bookend: Morning, Day, Evening),
+            "wellness_theme": variants!(Theme: Control, Premeditatio, EveningReview, MementoMori, AmorFati,
+                ViewFromAbove, Gratitude, People),
+            "insight_kind": variants!(InsightKind: Suggestion, Noticed),
         },
     })
 }

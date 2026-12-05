@@ -188,6 +188,59 @@ fn after_peek(c: &mut Core) {
     c.apply(Input::Tick, T0 + PEEK_MS);
 }
 
+/// Wellness on, with ten days of history; `checked_in` gives today a mood
+/// and an intention.
+fn wellness(checked_in: bool) -> Core {
+    use litenotch_core::wellness::{Ledger, PersistedWellness, Review};
+    const MIN: u64 = 60_000;
+    let today = litenotch_core::day::day_of(T0, 0);
+    let mut days = Ledger::default();
+    for back in 1..=10u32 {
+        let d = days.day_mut(today - back);
+        let n = u64::from(back);
+        d.screen_ms = (300 + (n * 37) % 160) * MIN;
+        d.longest_stretch_ms = (45 + (n * 23) % 70) * MIN;
+        d.breaks = (back * 3) % 5;
+        d.water_refills = (back * 2) % 4;
+        d.stretch_refills = back % 3;
+        d.decisions.allow = 8 + (back * 7) % 12;
+        d.decisions.deny = back % 3;
+        d.decisions.answers = back % 2;
+        d.app_switches = 60 + (back * 13) % 50;
+        d.mood_am = Some(1 + (back % 5) as u8);
+        d.mood_pm = Some(1 + ((back + 2) % 5) as u8);
+    }
+    days.day_mut(today - 1).review = Some(Review {
+        question: 0,
+        text: "Shipped the notch fix".into(),
+    });
+    let mut p = litenotch_core::state::Persisted::default();
+    p.settings.wellness.enabled = true;
+    p.wellness = Some(PersistedWellness {
+        days,
+        bag: Vec::new(),
+    });
+    let mut c = Core::new(p);
+    c.apply(Input::Tick, T0 - 3 * 3_600_000);
+    c.apply(Input::Command(Command::PanelOpened), T0 - 3_600_000);
+    if checked_in {
+        c.apply(
+            Input::Command(Command::WellnessMood {
+                slot: litenotch_core::wellness::Slot::Am,
+                value: 4,
+            }),
+            T0,
+        );
+        c.apply(
+            Input::Command(Command::WellnessIntention {
+                text: "Walk at lunch, no meetings after four".into(),
+            }),
+            T0,
+        );
+    }
+    c
+}
+
 fn main() {
     let dir = std::env::args().nth(1).unwrap_or_else(|| ".".into());
     let mut out: Vec<(&str, Core)> = Vec::new();
@@ -527,6 +580,15 @@ fn main() {
     nag(&mut w, first + 90_000);
     nag(&mut w, first + 180_000);
     views.push(("banner-skip-break", w.view(first + 180_020)));
+
+    // Wellness with ten days behind it: Home's week card and analytics
+    // (today checked in), the morning check-in, and the evening review.
+    views.push(("wellness", wellness(true).view(T0 + 20)));
+    views.push(("wellness-morning", wellness(false).view(T0 + 20)));
+    let evening = T0 + 6 * 3_600_000;
+    let mut e = wellness(true);
+    e.apply(Input::Tick, evening);
+    views.push(("wellness-evening", e.view(evening + 20)));
 
     let schema = serde_json::to_string_pretty(&litenotch_core::schema::schema()).expect("schema");
     std::fs::write(format!("{dir}/schema.json"), schema).expect("schema written");

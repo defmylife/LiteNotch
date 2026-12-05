@@ -1,0 +1,586 @@
+{
+  "compact": {
+    "kind": "idle",
+    "title": "",
+    "value": "",
+    "ends_at_ms": null,
+    "total_secs": null,
+    "count": 0,
+    "peek": null
+  },
+  "compact_secondary": null,
+  "waiting": false,
+  "attention": false,
+  "pomodoro": {
+    "phase": "idle",
+    "run_state": "stopped",
+    "remaining_secs": 1500,
+    "total_secs": 1500,
+    "ends_at_ms": null,
+    "round": 0,
+    "rounds_before_long": 4,
+    "completed_today": 0,
+    "focus_secs_today": 0
+  },
+  "media": null,
+  "clipboard": {
+    "items": [],
+    "total": 0,
+    "query": ""
+  },
+  "inbox": {
+    "banner": null,
+    "history": [],
+    "unread": 0,
+    "dnd": false
+  },
+  "agents": {
+    "sessions": [],
+    "pending": [],
+    "hooks_installed": null,
+    "statusline_installed": null,
+    "other_copies": 0,
+    "other_copies_missing": 0,
+    "connectors": []
+  },
+  "usage": {
+    "five_hour": null,
+    "seven_day": null,
+    "session_cost_usd": null,
+    "context_pct": null,
+    "model": null,
+    "updated_ms": 0,
+    "today": {
+      "input": 0,
+      "output": 0,
+      "cache_read": 0,
+      "cache_write": 0,
+      "messages": 0
+    },
+    "week": [
+      {
+        "day_start_ms": 1793836800000,
+        "tokens": 0,
+        "messages": 0
+      },
+      {
+        "day_start_ms": 1793923200000,
+        "tokens": 0,
+        "messages": 0
+      },
+      {
+        "day_start_ms": 1794009600000,
+        "tokens": 0,
+        "messages": 0
+      },
+      {
+        "day_start_ms": 1794096000000,
+        "tokens": 0,
+        "messages": 0
+      },
+      {
+        "day_start_ms": 1794182400000,
+        "tokens": 0,
+        "messages": 0
+      },
+      {
+        "day_start_ms": 1794268800000,
+        "tokens": 0,
+        "messages": 0
+      },
+      {
+        "day_start_ms": 1794355200000,
+        "tokens": 0,
+        "messages": 0
+      }
+    ],
+    "models": [],
+    "projects": [],
+    "summary": "",
+    "codex": null,
+    "web": [],
+    "oauth": null
+  },
+  "caffeine": {
+    "mode": "off",
+    "lid": "off",
+    "until_ms": null,
+    "guard": null
+  },
+  "meeting": {
+    "title": "Sprint review",
+    "items": [
+      {
+        "name": "Sprint goal recap",
+        "planned_secs": 300,
+        "elapsed_secs": 0,
+        "state": "pending"
+      },
+      {
+        "name": "Demo",
+        "planned_secs": 1500,
+        "elapsed_secs": 0,
+        "state": "pending"
+      },
+      {
+        "name": "Stakeholder feedback",
+        "planned_secs": 900,
+        "elapsed_secs": 0,
+        "state": "pending"
+      },
+      {
+        "name": "Backlog updates",
+        "planned_secs": 600,
+        "elapsed_secs": 0,
+        "state": "pending"
+      },
+      {
+        "name": "Wrap-up",
+        "planned_secs": 300,
+        "elapsed_secs": 0,
+        "state": "pending"
+      }
+    ],
+    "current": null,
+    "run_state": "stopped",
+    "ends_at_ms": null,
+    "running_since_ms": null,
+    "remaining_secs": 0,
+    "total_planned_secs": 3600,
+    "total_elapsed_secs": 0,
+    "presets": [
+      {
+        "id": "standup",
+        "title": "Daily stand-up"
+      },
+      {
+        "id": "sprint_review",
+        "title": "Sprint review"
+      },
+      {
+        "id": "sprint_planning",
+        "title": "Sprint planning"
+      },
+      {
+        "id": "retro",
+        "title": "Retrospective"
+      }
+    ]
+  },
+  "timer": {
+    "duration_secs": 300,
+    "run_state": "stopped",
+    "ends_at_ms": null,
+    "remaining_secs": 300,
+    "presets": [
+      60,
+      180,
+      300,
+      600,
+      900,
+      1800
+    ]
+  },
+  "calendar": {
+    "events": []
+  },
+  "day": null,
+  "body": null,
+  "wellness": {
+    "today": {
+      "day_ms": 1794366000000,
+      "bookend": "morning",
+      "prompt": {
+        "theme": "gratitude",
+        "label": "Gratitude",
+        "text": "What is one thing you are glad to have this morning?"
+      },
+      "intention": null,
+      "mood_am": null,
+      "mood_pm": null,
+      "review": null,
+      "questions": [
+        "What went well today?",
+        "What would you do differently?",
+        "What are you grateful for?"
+      ],
+      "screen_ms": 7200000,
+      "screen_since_ms": 1794396400000,
+      "longest_stretch_ms": 7200000,
+      "breaks": 0,
+      "water_refills": 0,
+      "stretch_refills": 0,
+      "decisions": {
+        "allow": 0,
+        "deny": 0,
+        "pass": 0,
+        "answers": 0,
+        "plans": 0
+      },
+      "decisions_total": 0,
+      "app_switches": 0,
+      "waterings": 0,
+      "plant_stage": 0
+    },
+    "week": [
+      {
+        "day_ms": 1793847600000,
+        "plant_stage": 3,
+        "mood": 4,
+        "decisions": 14,
+        "screen_ms": 21720000
+      },
+      {
+        "day_ms": 1793934000000,
+        "plant_stage": 4,
+        "mood": 3,
+        "decisions": 22,
+        "screen_ms": 19500000
+      },
+      {
+        "day_ms": 1794020400000,
+        "plant_stage": 3,
+        "mood": 2,
+        "decisions": 13,
+        "screen_ms": 26880000
+      },
+      {
+        "day_ms": 1794106800000,
+        "plant_stage": 4,
+        "mood": 1,
+        "decisions": 18,
+        "screen_ms": 24660000
+      },
+      {
+        "day_ms": 1794193200000,
+        "plant_stage": 3,
+        "mood": 5,
+        "decisions": 12,
+        "screen_ms": 22440000
+      },
+      {
+        "day_ms": 1794279600000,
+        "plant_stage": 4,
+        "mood": 4,
+        "decisions": 17,
+        "screen_ms": 20220000
+      },
+      {
+        "day_ms": 1794366000000,
+        "plant_stage": 0,
+        "mood": null,
+        "decisions": 0,
+        "screen_ms": 7200000
+      }
+    ],
+    "series": [
+      {
+        "metric": "screen",
+        "label": "Screen time",
+        "unit": "min",
+        "values": [
+          0,
+          0,
+          0,
+          350,
+          313,
+          436,
+          399,
+          362,
+          325,
+          448,
+          411,
+          374,
+          337,
+          120
+        ],
+        "average": 352.3
+      },
+      {
+        "metric": "stretch",
+        "label": "Longest stretch",
+        "unit": "min",
+        "values": [
+          0,
+          0,
+          0,
+          65,
+          112,
+          89,
+          66,
+          113,
+          90,
+          67,
+          114,
+          91,
+          68,
+          120
+        ],
+        "average": 90.5
+      },
+      {
+        "metric": "breaks",
+        "label": "Breaks",
+        "unit": "",
+        "values": [
+          0,
+          0,
+          0,
+          0,
+          2,
+          4,
+          1,
+          3,
+          0,
+          2,
+          4,
+          1,
+          3,
+          0
+        ],
+        "average": 1.8
+      },
+      {
+        "metric": "refills",
+        "label": "Water and stretch",
+        "unit": "",
+        "values": [
+          0,
+          0,
+          0,
+          1,
+          2,
+          2,
+          3,
+          0,
+          4,
+          1,
+          2,
+          2,
+          3,
+          0
+        ],
+        "average": 1.8
+      },
+      {
+        "metric": "decisions",
+        "label": "Decisions in the notch",
+        "unit": "",
+        "values": [
+          0,
+          0,
+          0,
+          19,
+          12,
+          18,
+          11,
+          14,
+          22,
+          13,
+          18,
+          12,
+          17,
+          0
+        ],
+        "average": 14.2
+      },
+      {
+        "metric": "switches",
+        "label": "App switches",
+        "unit": "",
+        "values": [
+          0,
+          0,
+          0,
+          90,
+          77,
+          64,
+          101,
+          88,
+          75,
+          62,
+          99,
+          86,
+          73,
+          0
+        ],
+        "average": 74.1
+      },
+      {
+        "metric": "mood",
+        "label": "Mood",
+        "unit": "/5",
+        "values": [
+          0,
+          0,
+          0,
+          3,
+          2,
+          1,
+          5,
+          4,
+          3,
+          2,
+          1,
+          5,
+          4,
+          0
+        ],
+        "average": 3.0
+      }
+    ],
+    "insights": [
+      {
+        "id": "long_sitting",
+        "kind": "suggestion",
+        "text": "Try standing up for a minute every 30 to 60 minutes.",
+        "why": "On 4 of the last 7 days you were at the screen for over 90 minutes in one go.",
+        "source": "Dunstan et al., Diabetes Care 2012"
+      },
+      {
+        "id": "mood_screen",
+        "kind": "noticed",
+        "text": "On your best-mood days you were at the screen about 6.1 h, on the others about 6.3 h.",
+        "why": "4 days with a mood of 4 or 5, 6 with less.",
+        "source": "Your own data"
+      }
+    ]
+  },
+  "colors": [],
+  "analytics": [
+    {
+      "feature": "panel_open",
+      "count": 1
+    }
+  ],
+  "update": {
+    "current": "0.2.9-beta",
+    "status": "idle",
+    "latest": null,
+    "url": null,
+    "checked_ms": null,
+    "channel": "beta",
+    "command": "brew update && brew upgrade --cask litenotch@beta && open -a LiteNotch"
+  },
+  "settings": {
+    "general": {
+      "persist_clipboard": false,
+      "hover_to_expand": true,
+      "usage_alerts": true,
+      "all_screens": false,
+      "check_updates": false
+    },
+    "appearance": {
+      "theme": "system",
+      "accent": "#FF9E0A",
+      "notch_style": "attached",
+      "closed_notch": "dark",
+      "material": "solid",
+      "shrink": "off"
+    },
+    "media": {
+      "enabled": true,
+      "progress_ring": true
+    },
+    "pomodoro": {
+      "focus_secs": 1500,
+      "short_break_secs": 300,
+      "long_break_secs": 900,
+      "rounds_before_long": 4,
+      "auto_start_breaks": true,
+      "auto_start_focus": false,
+      "utc_offset_secs": 0
+    },
+    "clipboard": {
+      "enabled": true,
+      "max_items": 100,
+      "max_item_bytes": 262144,
+      "max_total_bytes": 4194304,
+      "ignore_concealed": true,
+      "excluded_apps": []
+    },
+    "notify": {
+      "enabled": true,
+      "banner_secs": 5,
+      "max_history": 50,
+      "dnd_during_focus": true,
+      "dnd_min_priority": "high",
+      "system": false
+    },
+    "caffeine": {
+      "default_mode": "display",
+      "battery_floor_pct": 10,
+      "lid_closed": false
+    },
+    "agent": {
+      "enabled": true,
+      "approval_timeout_secs": 120,
+      "session_ttl_secs": 1800,
+      "session_keep_secs": 43200,
+      "auto_allow_tools": [],
+      "usage_gauges": false,
+      "gauge_style": "ring",
+      "gauge_colors": "accent",
+      "web_accounts": [],
+      "web_active": null,
+      "oauth_usage": false,
+      "codex_usage": false
+    },
+    "analytics": {
+      "enabled": true,
+      "share": false
+    },
+    "calendar": {
+      "enabled": false,
+      "alert_minutes": 5,
+      "alert_at_start": true
+    },
+    "notch": {
+      "order": [
+        "meeting",
+        "calendar",
+        "timer",
+        "pomodoro",
+        "media",
+        "caffeine",
+        "agent",
+        "day",
+        "body"
+      ],
+      "hidden": [],
+      "two_places": true,
+      "waiting_dot": true
+    },
+    "sound": {
+      "enabled": true,
+      "name": "Glass"
+    },
+    "peek": {
+      "track_change": true,
+      "time_warning_secs": 300,
+      "eye_break_mins": 0,
+      "break_quote": true,
+      "still_working": true
+    },
+    "day": {
+      "enabled": false,
+      "start_min": 600,
+      "end_min": 1080,
+      "days": 31,
+      "home_card": "auto",
+      "icons": "sun",
+      "motion": false
+    },
+    "body": {
+      "water_mins": 0,
+      "stretch_mins": 0,
+      "show": "both"
+    },
+    "wellness": {
+      "enabled": true,
+      "morning": true,
+      "evening": true,
+      "analytics": true
+    }
+  }
+}

@@ -67,6 +67,10 @@
       "auto",
       "body"
     ],
+    "insight_kind": [
+      "suggestion",
+      "noticed"
+    ],
     "lid_state": [
       "off",
       "pending",
@@ -135,6 +139,25 @@
       "up_to_date",
       "available",
       "failed"
+    ],
+    "wellness_bookend": [
+      "morning",
+      "day",
+      "evening"
+    ],
+    "wellness_slot": [
+      "am",
+      "pm"
+    ],
+    "wellness_theme": [
+      "control",
+      "premeditatio",
+      "evening_review",
+      "memento_mori",
+      "amor_fati",
+      "view_from_above",
+      "gratitude",
+      "people"
     ]
   },
   "limits": {

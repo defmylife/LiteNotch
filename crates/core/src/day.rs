@@ -12,7 +12,7 @@ const MINUTES_PER_DAY: u16 = 24 * 60;
 const MIN_SPAN: u16 = 30;
 /// The day turns over at 03:00 local, not midnight, so a late night still
 /// counts as the day it started in.
-const ROLLOVER_MS: u64 = 3 * 3_600_000;
+pub const ROLLOVER_MS: u64 = 3 * 3_600_000;
 
 /// A line under the number, one per day. About the person, not the work:
 /// the day is theirs before and after office hours too, so no line tells
@@ -116,9 +116,20 @@ fn weekday(day: u32) -> u32 {
     (day + 3) % 7
 }
 
-fn local_midnight_ms(day: u32, utc_offset_secs: i32) -> u64 {
+pub fn local_midnight_ms(day: u32, utc_offset_secs: i32) -> u64 {
     let ms = i64::from(day) * DAY_MS as i64 - i64::from(utc_offset_secs) * 1000;
     ms.max(0) as u64
+}
+
+/// The local day `now_ms` belongs to, turning over at 03:00
+/// (`ROLLOVER_MS`), as a day number since 1970-01-01.
+pub fn day_of(now_ms: u64, utc_offset_secs: i32) -> u32 {
+    day_index(now_ms.saturating_sub(ROLLOVER_MS), utc_offset_secs)
+}
+
+/// When day number `day` begins: its local 03:00.
+pub fn day_start_ms(day: u32, utc_offset_secs: i32) -> u64 {
+    local_midnight_ms(day, utc_offset_secs) + ROLLOVER_MS
 }
 
 /// Today's office hours, or `None` when off or not a working day.

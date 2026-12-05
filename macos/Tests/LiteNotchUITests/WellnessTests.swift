@@ -49,12 +49,23 @@ final class WellnessModelTests: XCTestCase {
     }
 
     func testAutoShowsTheCheckInWhileDueAndTheWeekWhenNothingElseHasSomethingToShow() throws {
-        let morning = try fixture("wellness-morning")
+        // The fixtures have day progress and the gauges on too; without
+        // them the wellness pages are all there is.
+        func bare(_ name: String) throws -> ViewModel {
+            var vm = try fixture(name)
+            vm.day = nil
+            vm.body = nil
+            return vm
+        }
+        let full = try fixture("wellness")
+        XCTAssertEqual(HomeCardPick.pages(full), [.day, .body, .week, .media])
+        XCTAssertEqual(HomeCardPick.card(full, nowMs: 0), .day)
+        let morning = try bare("wellness-morning")
         XCTAssertEqual(HomeCardPick.card(morning, nowMs: 0), .reflect)
         XCTAssertEqual(HomeCardPick.pages(morning), [.reflect, .week, .media])
-        let evening = try fixture("wellness-evening")
+        let evening = try bare("wellness-evening")
         XCTAssertEqual(HomeCardPick.card(evening, nowMs: 0), .reflect)
-        let day = try fixture("wellness")
+        let day = try bare("wellness")
         XCTAssertEqual(HomeCardPick.card(day, nowMs: 0), .week)
         XCTAssertEqual(HomeCardPick.pages(day), [.week, .media])
         // A held page that is no longer due falls back.
@@ -171,7 +182,7 @@ final class WellnessViewTests: XCTestCase {
             draw(
                 EveningReviewCard(today: evening.today, nowMs: now, send: { _ in }).environment(\.isSnapshot, snapshot),
                 "evening", size: card)
-            draw(WeekCard(wellness: week, nowMs: now) {}.environment(\.isSnapshot, snapshot), "week", size: card)
+            draw(WeekCard(wellness: week, nowMs: now).environment(\.isSnapshot, snapshot), "week", size: card)
             draw(
                 WellnessAnalyticsView(wellness: week, back: {}, send: { _ in }).environment(\.isSnapshot, snapshot),
                 "numbers", size: CGSize(width: 560, height: 200))
@@ -183,6 +194,57 @@ final class WellnessViewTests: XCTestCase {
         draw(MoodPicker(selected: 3) { _ in }, "faces", size: CGSize(width: 160, height: 30))
         draw(PlantIcon(stage: 2), "plant", size: CGSize(width: 16, height: 16))
         draw(CopyForNotionButton(send: { _ in }), "copy", size: CGSize(width: 120, height: 24))
+    }
+
+    func testEachWidePageCardDraws() throws {
+        let vm = try fixture("wellness")
+        let w = try XCTUnwrap(vm.wellness)
+        let day = try XCTUnwrap(vm.day)
+        let gauges = try XCTUnwrap(vm.body)
+        let now = w.today.screenSinceMs ?? 0
+        var picked = try XCTUnwrap(try fixture("wellness-morning").wellness).today
+        picked.moodAm = 3
+        var bare = w.today
+        bare.intention = nil
+        bare.moodAm = nil
+        let left = CGSize(width: 342, height: 220)
+        let right = CGSize(width: 198, height: 104)
+        for snapshot in [true, false] {
+            draw(WellnessDayCard(day: day, config: vm.settings.day, today: w.today).environment(\.isSnapshot, snapshot), "day", size: left)
+            draw(
+                WellnessDayCard(day: day, config: vm.settings.day, today: bare).environment(\.isSnapshot, snapshot), "day, nothing written",
+                size: left)
+            draw(CheckInCard(today: picked, send: { _ in }).environment(\.isSnapshot, snapshot), "check-in, a face picked", size: left)
+            draw(
+                GaugeBarsCard(gauges: gauges, note: "Gauges start at half each morning").environment(\.isSnapshot, snapshot), "gauges",
+                size: right)
+            draw(DecisionsCard(wellness: w).environment(\.isSnapshot, snapshot), "decisions", size: right)
+            draw(
+                DayStartCard(day: day, config: vm.settings.day, today: w.today).environment(\.isSnapshot, snapshot), "day start",
+                size: right)
+            draw(DayStartCard(day: nil, config: vm.settings.day, today: w.today).environment(\.isSnapshot, snapshot), "no day", size: right)
+            draw(PlainlyCard(wellness: w, nowMs: now).environment(\.isSnapshot, snapshot), "plainly", size: CGSize(width: 180, height: 220))
+            draw(NoticedCard(insight: WellnessText.noticed(w)), "noticed", size: right)
+            draw(NoticedCard(insight: nil), "nothing noticed", size: right)
+            draw(TryThisCard(insight: WellnessText.tryThis(w)) {}, "try this", size: right)
+            draw(TryThisCard(insight: nil) {}, "nothing to try", size: right)
+        }
+        var lone = w
+        lone.insights = []
+        draw(
+            WellnessAnalyticsView(wellness: lone, back: {}, send: { _ in }), "numbers, no suggestions",
+            size: CGSize(width: 552, height: 220))
+        draw(CardLabel("This week", color: NT.accentText, strong: true), "label", size: CGSize(width: 100, height: 14))
+    }
+
+    func testHomeShowsTheWeekPageWithItsCards() throws {
+        let (vm, p, _) = try panel("wellness")
+        var week = vm
+        week.day = nil
+        week.body = nil
+        draw(HomeTab(vm: week, model: p).environment(\.isSnapshot, true), "Home, week", size: CGSize(width: 552, height: 220))
+        p.showHomeCard(.body, from: .day)
+        draw(HomeTab(vm: vm, model: p).environment(\.isSnapshot, true), "Home, gauges with the list", size: CGSize(width: 552, height: 220))
     }
 
     func testHomeShowsEachWellnessPage() throws {
@@ -198,5 +260,65 @@ final class WellnessViewTests: XCTestCase {
         let (vm, p, _) = try panel("wellness")
         p.settingsSection = .day
         draw(SettingsTab(vm: vm, model: p).environment(\.isSnapshot, true), "Settings › Day", size: CGSize(width: 560, height: 200))
+    }
+
+    // MARK: Home's wide pages (v2)
+
+    func testDecisionPartsCountApprovalsAnswersAndPlans() {
+        let d = WellnessDecisions(allow: 6, deny: 2, pass: 1, answers: 3, plans: 1)
+        XCTAssertEqual(WellnessHomeText.decisionParts(d), "9 approvals \u{b7} 3 answers \u{b7} 1 plan")
+    }
+
+    func testOfficeHoursAreTheSettingNotATimeZone() {
+        XCTAssertEqual(WellnessHomeText.clock(600), "10:00")
+        XCTAssertEqual(WellnessHomeText.clock(-5), "00:00")
+        var c = DayConfig.default
+        c.startMin = 9 * 60 + 30
+        XCTAssertEqual(WellnessHomeText.hours(c), "09:30 \u{2013} 18:00")
+    }
+
+    func testWateredSaysOnceAndNotYet() {
+        XCTAssertEqual(WellnessHomeText.watered(0), "not watered yet")
+        XCTAssertEqual(WellnessHomeText.watered(1), "watered once")
+        XCTAssertEqual(WellnessHomeText.watered(6), "watered 6 times")
+    }
+
+    func testBusyDecisionDayIsOverOnePointThreeTimesTheAverage() throws {
+        var w = try XCTUnwrap(try fixture("wellness").wellness)
+        let i = try XCTUnwrap(w.series.firstIndex { $0.metric == "decisions" })
+        w.series[i].average = 10
+        w.today.decisionsTotal = 13
+        XCTAssertFalse(WellnessHomeText.busyDecisions(w))
+        XCTAssertEqual(WellnessHomeText.plainlyNote(w), "Facts go to the diary with your review.")
+        w.today.decisionsTotal = 14
+        XCTAssertTrue(WellnessHomeText.busyDecisions(w))
+        XCTAssertTrue(WellnessHomeText.plainlyNote(w).hasPrefix("Busy decision day."))
+        w.series = []
+        XCTAssertFalse(WellnessHomeText.busyDecisions(w), "no numbers, no average, no claim")
+    }
+
+    func testTodaysValueAndTopic() {
+        let mood = WellnessSeries(metric: "mood", label: "Mood", unit: "/5", values: [3, 4], average: 3.5)
+        XCTAssertEqual(WellnessHomeText.today(mood), "Good")
+        let none = WellnessSeries(metric: "mood", label: "Mood", unit: "/5", values: [3, 0], average: 3)
+        XCTAssertEqual(WellnessHomeText.today(none), "\u{2013}")
+        let screen = WellnessSeries(metric: "screen", label: "Screen time", unit: "min", values: [90], average: 90)
+        XCTAssertEqual(WellnessHomeText.today(screen), "1.5 h")
+        let sit = WellnessInsight(id: "long_sitting", kind: .suggestion, text: "", why: "", source: "")
+        XCTAssertEqual(WellnessHomeText.topic(sit), "Body")
+        let seen = WellnessInsight(id: "mood_screen", kind: .noticed, text: "", why: "", source: "")
+        XCTAssertEqual(WellnessHomeText.topic(seen), "Noticed")
+    }
+
+    func testWellnessPagesAreWideAndTheOthersKeepTheList() throws {
+        let vm = try fixture("wellness")
+        XCTAssertEqual(WellnessLayout.wideCard(.day, vm), 342)
+        XCTAssertEqual(WellnessLayout.wideCard(.week, vm), 342)
+        XCTAssertNil(WellnessLayout.wideCard(.media, vm))
+        XCTAssertNil(WellnessLayout.wideCard(.body, vm))
+        XCTAssertEqual(WellnessLayout.wideCard(.reflect, try fixture("wellness-evening")), 360)
+        var off = vm
+        off.wellness = nil
+        XCTAssertNil(WellnessLayout.wideCard(.day, off), "wellness off: Home as before")
     }
 }

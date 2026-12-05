@@ -1,59 +1,61 @@
 import SwiftUI
 
-/// The week on Home's big card: a plant per day, the mood, the decisions
-/// made in the notch and the screen hours; one thing noticed, one thing to
-/// try, and a link to the two-week numbers. No streak, no score.
+/// The week on Home's big card (mockup v2): per day the plant, the mood as
+/// a face, the decisions made in the notch, the screen hours and the
+/// weekday, today in bright text. What it noticed and one thing to try sit
+/// beside it (`NoticedCard`, `TryThisCard`). No streak, no score.
 struct WeekCard: View {
     let wellness: WellnessView
     let nowMs: Int
-    let openNumbers: () -> Void
 
     var body: some View {
-        Card(padding: 10, expand: true) {
-            NotchScroll {
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack(spacing: 6) {
-                        Text(verbatim: "Your week").nfont(.emphasis).foregroundStyle(NT.text1)
-                        Spacer(minLength: 4)
-                        PlantIcon(stage: wellness.today.plantStage, size: 16)
-                    }
-                    grid
-                    if let n = WellnessText.noticed(wellness) {
-                        line("Noticed", n.text)
-                    }
-                    if let t = WellnessText.tryThis(wellness) {
-                        line("Try this week", t.text)
-                    }
-                    Button(action: openNumbers) {
-                        Text(verbatim: "Your numbers \u{203A}").nfont(.caption).foregroundStyle(NT.accentText)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(Text(verbatim: "Open your numbers"))
-                }
+        Card(padding: 12, expand: true) {
+            VStack(alignment: .leading, spacing: 6) {
+                CardLabel("This week \u{b7} garden")
+                Spacer(minLength: 0)
+                grid
+                Spacer(minLength: 0)
             }
+            .padding(.trailing, 12)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(Text(verbatim: "Week: plant, mood, decisions and screen hours per day"))
     }
 
     private var grid: some View {
-        HStack(alignment: .top, spacing: 2) {
-            VStack(alignment: .leading, spacing: 3) {
-                legend("")
-                legend("").frame(height: 14)
-                legend("Mood")
-                legend("Decided")
-                legend("Screen")
+        HStack(alignment: .top, spacing: 4) {
+            VStack(alignment: .trailing, spacing: 5) {
+                Color.clear.frame(width: 1, height: 32)
+                legend("mood").frame(height: 16)
+                legend("decisions").frame(height: 15)
+                legend("screen").frame(height: 13)
             }
             ForEach(Array(wellness.week.enumerated()), id: \.offset) { i, d in
                 let isToday = i == wellness.week.count - 1
                 let screen = isToday ? WellnessText.screenMs(wellness.today, nowMs: nowMs) : d.screenMs
-                VStack(spacing: 3) {
-                    Text(verbatim: WellnessText.weekday(d.dayMs))
-                        .nfont(isToday ? .captionStrong : .caption)
-                        .foregroundStyle(isToday ? NT.text1 : NT.text3)
-                    PlantIcon(stage: d.plantStage, size: 14, color: d.plantStage == 0 ? NT.text3 : NT.grow)
-                    cell(d.mood.map(String.init) ?? "\u{2013}")
-                    cell("\(d.decisions)")
-                    cell(screen == 0 ? "\u{2013}" : WellnessText.duration(screen).replacingOccurrences(of: " ", with: ""))
+                let empty = d.mood == nil && d.decisions == 0 && screen == 0
+                VStack(spacing: 5) {
+                    PlantIcon(stage: d.plantStage, size: 32, color: isToday ? NT.grow : NT.grow.opacity(0.7))
+                    Group {
+                        if let m = d.mood {
+                            MoodFace(value: m, size: 16)
+                        } else {
+                            Color.clear
+                        }
+                    }
+                    .frame(width: 16, height: 16)
+                    Text(verbatim: empty ? "\u{2013}" : "\(d.decisions)")
+                        .font(.system(size: NType.body.size, weight: .semibold)).monospacedDigit()
+                        .foregroundStyle(empty ? NT.text3 : NT.text1)
+                        .frame(height: 15)
+                    Text(verbatim: screen == 0 ? "\u{2013}" : WellnessText.duration(screen).replacingOccurrences(of: " ", with: ""))
+                        .font(.system(size: 9.5)).monospacedDigit().foregroundStyle(NT.text3)
+                        .lineLimit(1).minimumScaleFactor(0.7)
+                        .frame(height: 13)
+                    Text(verbatim: WellnessText.weekdayShort(d.dayMs))
+                        .font(.system(size: 9.5)).foregroundStyle(isToday ? NT.text1 : NT.text3)
+                        .lineLimit(1)
                 }
                 .frame(maxWidth: .infinity)
             }
@@ -62,16 +64,5 @@ struct WeekCard: View {
 
     private func legend(_ s: String) -> some View {
         Text(verbatim: s).font(.system(size: 9.5)).foregroundStyle(NT.text3).lineLimit(1).fixedSize()
-    }
-
-    private func cell(_ s: String) -> some View {
-        Text(verbatim: s).font(.system(size: 9.5)).monospacedDigit().foregroundStyle(NT.text2)
-            .lineLimit(1).minimumScaleFactor(0.7)
-    }
-
-    private func line(_ title: String, _ text: String) -> some View {
-        (Text(verbatim: title + ": ").font(NType.captionStrong.font).foregroundColor(NT.text2)
-            + Text(verbatim: text).font(NType.caption.font).foregroundColor(NT.text2))
-            .lineLimit(3).fixedSize(horizontal: false, vertical: true)
     }
 }

@@ -128,7 +128,7 @@ public struct WellnessView: Codable, Equatable {
 /// Text for the wellness views; pure, so it can be unit tested.
 public enum WellnessText {
     /// Short names for the evening's three questions, as chips.
-    public static let questionChips = ["Went well", "Differently", "Grateful"]
+    public static let questionChips = ["Did well", "Fell short", "Tomorrow"]
     public static let moods = ["Rough", "Low", "Okay", "Good", "Great"]
 
     /// Screen time up to `nowMs`: the counted part plus the time since.
@@ -175,6 +175,13 @@ public enum WellnessText {
         let date = Date(timeIntervalSince1970: TimeInterval(dayMs) / 1000)
         let i = calendar.component(.weekday, from: date) - 1
         return String(calendar.veryShortWeekdaySymbols[i])
+    }
+
+    /// "Mon", the weekday of `dayMs` (the day's 03:00), short.
+    public static func weekdayShort(_ dayMs: Int, calendar: Calendar = .current) -> String {
+        let date = Date(timeIntervalSince1970: TimeInterval(dayMs) / 1000)
+        let i = calendar.component(.weekday, from: date) - 1
+        return String(calendar.shortWeekdaySymbols[i])
     }
 
     /// The first suggestion and the first thing noticed, for the week card.

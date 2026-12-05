@@ -1,8 +1,9 @@
 import SwiftUI
 
-/// The evening review on Home's big card: five faces, one of three
-/// questions, two lines, Save or Skip tonight, and the day in plain facts.
-/// Facts only: no score, no colour that judges (D6).
+/// The evening review on Home's big card (mockup v2): the title and the
+/// morning's mood, five faces, three question chips, the chosen question,
+/// two lines, Save to diary and Skip tonight. The day's facts sit beside it
+/// (`PlainlyCard`). Facts only: no score, no colour that judges (D6).
 struct EveningReviewCard: View {
     let today: WellnessToday
     let nowMs: Int
@@ -15,69 +16,75 @@ struct EveningReviewCard: View {
     @Environment(\.isSnapshot) private var snapshot
 
     var body: some View {
-        Card(padding: 10, expand: true) {
-            NotchScroll {
-                VStack(alignment: .leading, spacing: 5) {
-                    HStack {
-                        Text(verbatim: "This evening").nfont(.emphasis).foregroundStyle(NT.text1)
-                        Spacer(minLength: 4)
-                        Button {
-                            send(.wellnessSkip(slot: .pm))
-                        } label: {
-                            Text(verbatim: "Skip tonight").nfont(.caption).foregroundStyle(NT.text3)
-                        }
-                        .buttonStyle(.plain)
+        Card(padding: 12, expand: true) {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(verbatim: "Evening review")
+                        .font(.system(size: 14, weight: .semibold)).foregroundStyle(NT.text1)
+                    Spacer(minLength: 4)
+                    if let m = today.moodAm, (1...5).contains(m) {
+                        Text(verbatim: "This morning: \(WellnessText.moods[m - 1])")
+                            .nfont(.caption).foregroundStyle(NT.text2)
                     }
-                    MoodPicker(selected: mood ?? today.moodPm, size: 24) { mood = $0 }
-                    chips
-                    field
-                    HStack(spacing: 8) {
-                        TextPill(
-                            title: "Save", tint: NT.onAccent, background: NT.accent, height: 22, weight: .semibold
-                        ) {
-                            save()
-                        }
-                        CopyForNotionButton(send: send)
-                        Spacer(minLength: 0)
+                }
+                MoodPicker(selected: mood ?? today.moodPm, size: 30, spacing: 8) { mood = $0 }
+                chips
+                Text(verbatim: questionText).nfont(.body).foregroundStyle(NT.text1)
+                    .lineLimit(1).minimumScaleFactor(0.85)
+                field
+                HStack(spacing: 10) {
+                    TextPill(
+                        title: "Save to diary", tint: NT.onAccent, background: NT.accent, height: 24,
+                        weight: .semibold
+                    ) {
+                        save()
                     }
-                    Hairline().padding(.vertical, 1)
-                    (Text(verbatim: "Today, plainly: ").font(NType.captionStrong.font)
-                        + Text(verbatim: WellnessText.facts(today, nowMs: nowMs).joined(separator: " \u{b7} "))
-                        .font(NType.caption.font))
-                        .foregroundStyle(NT.text2)
-                        .fixedSize(horizontal: false, vertical: true)
+                    Button {
+                        send(.wellnessSkip(slot: .pm))
+                    } label: {
+                        Text(verbatim: "Skip tonight").nfont(.body).foregroundStyle(NT.text2)
+                    }
+                    .buttonStyle(.plain)
+                    Spacer(minLength: 0)
+                    CopyForNotionButton(send: send)
                 }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
     }
 
+    private var questionText: String {
+        today.questions.indices.contains(question) ? today.questions[question] : ""
+    }
+
     private var chips: some View {
-        HStack(spacing: 4) {
+        HStack(spacing: 6) {
             ForEach(WellnessText.questionChips.indices, id: \.self) { i in
+                let on = question == i
                 Button {
                     question = i
                 } label: {
                     Text(verbatim: WellnessText.questionChips[i])
                         .nfont(.caption).lineLimit(1).fixedSize()
-                        .foregroundStyle(question == i ? NT.onAccent : NT.text2)
-                        .padding(.horizontal, 7).frame(height: 20)
-                        .background(question == i ? NT.accent : NT.fillHi, in: Capsule())
+                        .foregroundStyle(NT.text1)
+                        .padding(.horizontal, 9).frame(height: 20)
+                        .background(on ? NT.accent.opacity(0.18) : Color.clear, in: Capsule())
+                        .overlay(Capsule().strokeBorder(on ? NT.accent : NT.fillHi, lineWidth: 1))
                         .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
-                .accessibilityAddTraits(question == i ? .isSelected : [])
+                .accessibilityAddTraits(on ? .isSelected : [])
             }
         }
     }
 
     @ViewBuilder private var field: some View {
-        // The chosen question is the field's own prompt, so it costs no line.
-        let prompt = today.questions.indices.contains(question) ? today.questions[question] : "A line or two\u{2026}"
+        let prompt = "A sentence or two"
         Group {
             if snapshot {
                 Text(verbatim: text.isEmpty ? (today.review?.text ?? prompt) : text)
-                    .nfont(.body).foregroundStyle(NT.text3).lineLimit(2)
-                    .frame(maxWidth: .infinity, minHeight: 34, alignment: .topLeading)
+                    .nfont(.body).foregroundStyle(today.review == nil ? NT.text3 : NT.text1).lineLimit(2)
+                    .frame(maxWidth: .infinity, minHeight: 32, alignment: .topLeading)
             } else {
                 TextField(
                     "", text: $text, prompt: Text(verbatim: prompt).foregroundColor(NT.text3), axis: .vertical
@@ -86,10 +93,10 @@ struct EveningReviewCard: View {
                 .textFieldStyle(.plain).font(NType.body.font).foregroundStyle(NT.text1)
                 .focused($focused)
                 .onChange(of: focused) { _, f in keyboard(f) }
-                .accessibilityLabel(Text(verbatim: "Your answer"))
+                .accessibilityLabel(Text(verbatim: questionText.isEmpty ? "Your answer" : questionText))
             }
         }
-        .padding(.horizontal, 8).padding(.vertical, 5)
+        .padding(.horizontal, 10).padding(.vertical, 6)
         .background(NT.fillHi, in: RoundedRectangle(cornerRadius: NT.radiusControl, style: .continuous))
     }
 

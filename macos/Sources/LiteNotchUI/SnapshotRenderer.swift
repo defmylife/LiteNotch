@@ -179,6 +179,12 @@ public enum SnapshotRenderer {
                 // The two-week numbers opened from the week card, and the
                 // switches in Settings › Day.
                 try add("wellness-numbers-expanded-home", vm, wellnessNumbers: true)
+                // The week page: without day progress or the gauges, Auto
+                // comes to it.
+                var week = vm
+                week.day = nil
+                week.body = nil
+                try add("wellness-week-expanded-home", week)
                 var light = vm
                 light.settings.appearance.theme = .light
                 try add("wellness-light-expanded-home", light)

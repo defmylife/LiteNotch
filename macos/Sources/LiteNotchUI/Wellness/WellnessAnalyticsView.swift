@@ -1,73 +1,81 @@
 import SwiftUI
 
 /// Two weeks of the user's own numbers, in place of Home's dashboard
-/// (there is no room for a sixth tab icon): a list of metrics, a bar per
-/// day with a dashed line at the user's own average, and up to two
-/// suggestions, each saying why and where the idea comes from. Never a
-/// score or a warning colour (D6).
+/// (there is no room for a sixth tab icon), as in the v2 mockup: a list of
+/// metrics with today's value, a bar per day with a dashed line at the
+/// user's own average, and up to two suggestions side by side, each saying
+/// why and where the idea comes from. Never a score.
 struct WellnessAnalyticsView: View {
     let wellness: WellnessView
     let back: () -> Void
     let send: (ShellCommand) -> Void
-    @State private var metric = "screen"
+    @State private var metric = "decisions"
 
     private var selected: WellnessSeries? {
         wellness.series.first { $0.metric == metric } ?? wellness.series.first
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
-                Button(action: back) {
-                    HStack(spacing: 3) {
-                        Image(systemName: "chevron.left").glyph(NGlyph.small)
-                        Text(verbatim: "Home").nfont(.caption)
-                    }
-                    .foregroundStyle(NT.accentText)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(Text(verbatim: "Back to Home"))
-                Text(verbatim: "Your numbers, last 14 days").nfont(.title).foregroundStyle(NT.text1)
-                Spacer(minLength: 4)
-                CopyForNotionButton(send: send)
-            }
-            if wellness.series.isEmpty {
+        if wellness.series.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                backRow
                 Text(verbatim: "Your numbers are off. Turn them on in Settings \u{203A} Day \u{203A} Wellness.")
                     .nfont(.body).foregroundStyle(NT.text2)
                 Spacer(minLength: 0)
-            } else {
-                HStack(alignment: .top, spacing: 12) {
-                    NotchScroll { metrics }
-                        .frame(width: 170)
-                    VStack(alignment: .leading, spacing: 8) {
-                        if let s = selected { WellnessChart(series: s).frame(height: 74) }
-                        NotchScroll { suggestions }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        } else {
+            HStack(alignment: .top, spacing: 12) {
+                VStack(alignment: .leading, spacing: 4) {
+                    backRow.padding(.horizontal, 2).padding(.bottom, 2)
+                    metrics
+                    Spacer(minLength: 0)
+                }
+                .frame(width: 160)
+                VStack(spacing: 10) {
+                    if let s = selected { chartCard(s) }
+                    HStack(alignment: .top, spacing: 10) {
+                        let shown = Array(wellness.insights.prefix(2))
+                        if shown.isEmpty {
+                            insightPlaceholder
+                        }
+                        ForEach(shown, id: \.id) { insightCard($0) }
                     }
+                    .frame(maxHeight: .infinity)
                 }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    private var backRow: some View {
+        HStack {
+            Button(action: back) {
+                Text(verbatim: "\u{2039} Home").nfont(.body).foregroundStyle(NT.text2)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(Text(verbatim: "Back to Home"))
+            Spacer(minLength: 4)
+            Text(verbatim: "14 days").nfont(.caption).foregroundStyle(NT.text3)
+        }
     }
 
     private var metrics: some View {
-        VStack(alignment: .leading, spacing: 2) {
+        VStack(spacing: 3) {
             ForEach(wellness.series, id: \.metric) { s in
                 let on = s.metric == (selected?.metric ?? "")
                 Button {
                     metric = s.metric
                 } label: {
                     HStack {
-                        VText(s.label).nfont(on ? .emphasis : .body).foregroundStyle(on ? NT.text1 : NT.text2)
-                            .lineLimit(1)
+                        VText(s.label).nfont(.caption).foregroundStyle(on ? NT.text1 : NT.text2).lineLimit(1)
                         Spacer(minLength: 4)
-                        Text(verbatim: WellnessText.value(s.average, unit: s.unit))
-                            .nfont(.caption).monospacedDigit().foregroundStyle(NT.text3).lineLimit(1).fixedSize()
+                        Text(verbatim: WellnessHomeText.today(s))
+                            .font(.system(size: NType.body.size, weight: .semibold)).monospacedDigit()
+                            .foregroundStyle(NT.text1).lineLimit(1).fixedSize()
                     }
-                    .padding(.horizontal, 6).frame(height: 22)
-                    .background(
-                        on ? NT.fillHi : Color.clear,
-                        in: RoundedRectangle(cornerRadius: NT.radiusControl, style: .continuous)
-                    )
+                    .padding(.horizontal, 9).frame(height: 23)
+                    .background(on ? NT.fillHi : NT.fill, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -76,31 +84,51 @@ struct WellnessAnalyticsView: View {
         }
     }
 
-    @ViewBuilder private var suggestions: some View {
-        let shown = Array(wellness.insights.prefix(2))
-        VStack(alignment: .leading, spacing: 6) {
-            if shown.isEmpty {
-                Text(verbatim: "Suggestions show once there are five days with something counted.")
-                    .nfont(.caption).foregroundStyle(NT.text3)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            ForEach(shown, id: \.id) { i in
-                VStack(alignment: .leading, spacing: 2) {
-                    VText(i.text).nfont(.body).foregroundStyle(NT.text1)
-                        .fixedSize(horizontal: false, vertical: true)
-                    VText("Why: \(i.why) (\(i.source))").nfont(.caption).foregroundStyle(NT.text3)
-                        .fixedSize(horizontal: false, vertical: true)
+    private func chartCard(_ s: WellnessSeries) -> some View {
+        Card(padding: 11) {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    VText(s.label).font(.system(size: NType.caption.size, weight: .semibold)).foregroundStyle(NT.text1)
+                    Spacer(minLength: 4)
+                    Text(verbatim: "your average " + WellnessText.value(s.average, unit: s.unit))
+                        .nfont(.caption).foregroundStyle(NT.text3)
                 }
-                .padding(8)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(NT.fill, in: RoundedRectangle(cornerRadius: NT.radiusControl, style: .continuous))
+                .lineLimit(1)
+                WellnessChart(series: s).frame(height: 62)
             }
         }
     }
+
+    private var insightPlaceholder: some View {
+        Card(padding: 11, expand: true) {
+            Text(verbatim: "Suggestions show once there are five days with something counted.")
+                .nfont(.caption).foregroundStyle(NT.text3)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        }
+    }
+
+    private func insightCard(_ i: WellnessInsight) -> some View {
+        let topic = WellnessHomeText.topic(i)
+        let tint: Color =
+            i.id == "long_sitting" ? Color(nsColor: .systemOrange) : (i.kind == .noticed ? NT.text2 : NT.accentText)
+        return Card(padding: 11, expand: true) {
+            VStack(alignment: .leading, spacing: 4) {
+                CardLabel(topic, color: tint, strong: true)
+                VText(i.text).nfont(.caption).foregroundStyle(NT.text1)
+                    .lineLimit(3).fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                VText("Why: \(i.source)").font(.system(size: 9.5)).foregroundStyle(NT.text3)
+                    .lineLimit(1)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        }
+        .help("\(i.why) (\(i.source))")
+    }
 }
 
-/// Fourteen bars, oldest left, today in the accent, with a dashed line at
-/// the user's own average. Still: drawn once per view model.
+/// Fourteen bars, oldest left, today in the accent, days well above the
+/// user's own average (over 1.3 ×) in orange, with a dashed line at that
+/// average. Still: drawn once per view model.
 struct WellnessChart: View {
     let series: WellnessSeries
 
@@ -109,29 +137,37 @@ struct WellnessChart: View {
         max(1, Double(s.values.max() ?? 0), s.average)
     }
 
+    /// Well above the user's own average, as the mockup marks it.
+    static func high(_ v: Int, _ s: WellnessSeries) -> Bool {
+        s.average > 0 && Double(v) > s.average * 1.3
+    }
+
     var body: some View {
-        let top = Self.top(series)
+        // A little room above the highest bar, as in the mockup.
+        let top = Self.top(series) * 1.1
         Canvas { ctx, box in
             let n = max(series.values.count, 1)
-            let gap: CGFloat = 3
+            let gap: CGFloat = 4
             let w = (box.width - gap * CGFloat(n - 1)) / CGFloat(n)
             for (i, v) in series.values.enumerated() {
-                let h = max(v > 0 ? 2 : 0, box.height * CGFloat(Double(v) / top))
+                let h = max(2, box.height * CGFloat(Double(v) / top))
                 let r = CGRect(x: CGFloat(i) * (w + gap), y: box.height - h, width: w, height: h)
-                let fill = i == n - 1 ? NT.accent : NT.text3
-                ctx.fill(Path(roundedRect: r, cornerRadius: 2), with: .color(fill))
+                let fill =
+                    i == n - 1
+                    ? NT.accent : (Self.high(v, series) ? Color(nsColor: .systemOrange) : NT.text3.opacity(0.45))
+                ctx.fill(Path(roundedRect: r, cornerRadius: 3), with: .color(fill))
             }
             let y = box.height * (1 - CGFloat(series.average / top))
             var line = Path()
             line.move(to: CGPoint(x: 0, y: y))
             line.addLine(to: CGPoint(x: box.width, y: y))
-            ctx.stroke(line, with: .color(NT.text1), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
+            ctx.stroke(line, with: .color(NT.text3), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
         }
         .accessibilityElement()
         .accessibilityLabel(
             Text(
                 verbatim:
-                    "\(series.label): your average is \(WellnessText.value(series.average, unit: series.unit))"
+                    "\(series.label) per day, last 14 days: your average is \(WellnessText.value(series.average, unit: series.unit))"
             ))
     }
 }

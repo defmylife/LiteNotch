@@ -76,6 +76,10 @@ Views hold no logic: everything they show comes from the view model. Analytics v
 - D10: every delete path in D10 asks first; turning wellness off keeps the history (core test); Swift tests for the questions' text and that nothing is sent before Delete.
 - Commits on branch `wellness-home` off fresh `main`, as `defmylife` noreply. Not pushed.
 
+## 4b. v2 layout (2026-12-05)
+
+Home's wellness pages follow the v2 mockups (Day garden + decisions, B1 Morning check-in, Evening review, Week, Wellness analytics): wide big card plus two right-hand cards; the timer/agents/inbox list stays on the non-wellness pages. Details and the wording choices are in CLAUDE.md › Wellness. The diary database link lives only in Sea's local notes, never in this repo.
+
 ## 5. Phase 2 (not in this build)
 
 Notion diary write (Swift, ClaudeWeb pattern, Keychain token, Insert-content integration shared to the diary DB only, per-action Save, offline queue retried on panel open); prompts from a Notion DB (reuse the quotes-sync design); more insight rules.

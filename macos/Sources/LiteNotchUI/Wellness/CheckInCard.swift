@@ -21,8 +21,9 @@ public enum ReflectDraft {
     }
 }
 
-/// The morning check-in on Home's big card: five faces, the day's Stoic
-/// prompt, one line of intention, Save and Another prompt.
+/// The morning check-in on Home's big card (mockup B1): the date, "How are
+/// you feeling?", five faces; once a face is chosen, the day's Stoic prompt,
+/// one line of intention, Save to diary and Another prompt.
 struct CheckInCard: View {
     let today: WellnessToday
     let send: (ShellCommand) -> Void
@@ -32,11 +33,13 @@ struct CheckInCard: View {
     @FocusState private var focused: Bool
     @Environment(\.isSnapshot) private var snapshot
 
+    private var picked: Int? { mood ?? today.moodAm }
+
     var body: some View {
-        Card(padding: 10, expand: true) {
-            VStack(alignment: .leading, spacing: 7) {
+        Card(padding: 12, expand: true) {
+            VStack(alignment: .leading, spacing: 8) {
                 HStack {
-                    Text(verbatim: "Good morning").nfont(.emphasis).foregroundStyle(NT.text1)
+                    CardLabel(WellnessHomeText.morningLabel(dayMs: today.dayMs))
                     Spacer(minLength: 4)
                     Button {
                         send(.wellnessSkip(slot: .am))
@@ -45,39 +48,49 @@ struct CheckInCard: View {
                     }
                     .buttonStyle(.plain)
                 }
-                MoodPicker(selected: mood ?? today.moodAm) { mood = $0 }
-                if let p = today.prompt {
-                    VText(p.text).nfont(.body).foregroundStyle(NT.text2)
-                        .lineLimit(3).fixedSize(horizontal: false, vertical: true)
-                        .help(p.label)
-                }
-                field
-                HStack(spacing: 8) {
-                    TextPill(
-                        title: "Save", tint: NT.onAccent, background: NT.accent, height: 22, weight: .semibold
-                    ) {
-                        save()
+                Text(verbatim: "How are you feeling?")
+                    .font(.system(size: 15, weight: .semibold)).foregroundStyle(NT.text1)
+                MoodPicker(selected: picked, size: 34, spacing: 8) { mood = $0 }
+                if picked != nil {
+                    if let p = today.prompt {
+                        (Text(verbatim: p.label + " \u{b7} ").font(.system(size: NType.body.size, weight: .semibold))
+                            .foregroundColor(NT.accentText)
+                            + Text(verbatim: p.text).font(NType.body.font).foregroundColor(NT.text1))
+                            .lineLimit(2).fixedSize(horizontal: false, vertical: true)
                     }
-                    Button {
-                        send(.wellnessPromptNext)
-                    } label: {
-                        Text(verbatim: "Another prompt").nfont(.caption).foregroundStyle(NT.accentText)
+                    field
+                    HStack(spacing: 10) {
+                        TextPill(
+                            title: "Save to diary", tint: NT.onAccent, background: NT.accent, height: 24,
+                            weight: .semibold
+                        ) {
+                            save()
+                        }
+                        Button {
+                            send(.wellnessPromptNext)
+                        } label: {
+                            Text(verbatim: "Another prompt").nfont(.body).foregroundStyle(NT.text2)
+                        }
+                        .buttonStyle(.plain)
+                        Spacer(minLength: 0)
                     }
-                    .buttonStyle(.plain)
-                    Spacer(minLength: 0)
+                } else {
+                    Text(verbatim: "Not recorded today \u{b7} tap a face to start")
+                        .nfont(.body).foregroundStyle(NT.text3)
                 }
                 Spacer(minLength: 0)
             }
+            .padding(.trailing, 10)
             .frame(maxWidth: .infinity, alignment: .topLeading)
         }
     }
 
     @ViewBuilder private var field: some View {
-        let prompt = "One thing for today\u{2026}"
+        let prompt = "One line is enough"
         Group {
             if snapshot {
                 Text(verbatim: text.isEmpty ? (today.intention ?? prompt) : text)
-                    .nfont(.body).foregroundStyle(NT.text3).lineLimit(1)
+                    .nfont(.body).foregroundStyle(today.intention == nil ? NT.text3 : NT.text1).lineLimit(1)
                     .frame(maxWidth: .infinity, alignment: .leading)
             } else {
                 TextField("", text: $text, prompt: Text(verbatim: prompt).foregroundColor(NT.text3))
@@ -88,7 +101,7 @@ struct CheckInCard: View {
                     .accessibilityLabel(Text(verbatim: "Intention for today"))
             }
         }
-        .padding(.horizontal, 8).frame(height: 24)
+        .padding(.horizontal, 10).frame(height: 28)
         .background(NT.fillHi, in: RoundedRectangle(cornerRadius: NT.radiusControl, style: .continuous))
     }
 

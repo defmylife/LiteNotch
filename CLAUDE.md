@@ -322,8 +322,32 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   week card and two weeks of the user's own numbers with rule-based
   suggestions that say why and cite a source. Home's big card gains pages
   `reflect` (Auto shows it while a bookend is due) and `week`; the numbers
-  open from the week card, not as a new tab. Decisions (D1–D10 with
-  reasons are in the spec):
+  open from the week card, not as a new tab.
+  **Layout (v2 mockups, Dec 2026):** a wellness page of Home (Day while
+  wellness is on, the check-in or review, the week) has a wide big card
+  (342 pt, the evening 360; the mockups' 372/392 of 600 scaled to the
+  panel's 552) and two cards on the right instead of the timer, agents
+  and inbox list (`WellnessLayout.wideCard`, `HomeTab.wellnessSide`,
+  cards in `Wellness/WellnessHome.swift`). Day: hours, percent, today's
+  plant, the intention · gauges as bars, decisions today with "avg".
+  Morning: faces first, the prompt and the line only once one is picked;
+  beside it the day's start and the gauges. Evening: the review beside
+  "Today, plainly" as a table, whose last line says "Busy decision day"
+  past 1.3 × the user's own average (the core's rest-prompt rule,
+  repeated in `WellnessHomeText.busyDecisions`). Week: plants, mood faces,
+  decisions, screen hours; Noticed and Try this week beside it. The list
+  stays on the other pages (now playing, the gauges), so swiping there
+  brings it back (Sea: keep it). Analytics bars over 1.3 × the average are
+  orange as in the mockup (Sea: follow the mockups first); labels are
+  capitals as in the mockups (`CardLabel`), against the type scale's
+  rule, for this fork only. Wording chosen for Sea's UX: moods stay
+  Rough/Low/Okay/Good/Great (the mockup's Awful/Bad judges); the evening
+  questions are Seneca's three (Did well / Fell short / Tomorrow), which
+  replaced Went well / Differently / Grateful, so a review saved before
+  then names the new question of its number. The buttons say "Save to
+  diary"; it is still local, "Copy for Notion" beside it. Office hours on
+  the cards come from `settings.day` minutes, not a time zone.
+  Decisions (D1–D10 with reasons are in the spec):
   D1 a wellness day is the Day progress day (03:00 to 03:00). D2 its
   history is its own `wellness` section of the saved file, never part of
   analytics or its upload, so it neither leaves the Mac nor vanishes when

@@ -21,13 +21,14 @@ struct HomeTab: View {
 
     private var dashboard: some View {
         HomeCardTimeline(vm: vm, held: model.homeCardHeld) { shown in
+            let wide = WellnessLayout.wideCard(shown, vm)
             HStack(alignment: .top, spacing: 12) {
                 ZStack {
                     bigCard(shown)
                         .id(shown)
                         .transition(.push(from: model.homeCardForward ? .bottom : .top))
                 }
-                .frame(width: 236)
+                .frame(width: wide ?? 236)
                 .clipped()
                 // Outside the sliding card, so the dots stay put.
                 .modifier(
@@ -36,26 +37,63 @@ struct HomeTab: View {
                     }
                 )
                 .background(CardFrameReporter(model: model))
-                // One list, not three cards: the now-playing card is the only
-                // container on this screen.
-                VStack(spacing: 0) {
-                    timerRow
-                    Hairline()
-                    if vm.settings.calendar.enabled {
-                        calendarRow
-                        Hairline()
-                    }
-                    if let day = vm.day, shown != .day {
-                        dayRow(day)
-                        Hairline()
-                    }
-                    agentsRow
-                    Hairline()
-                    inboxRow
+                if wide != nil, let w = vm.wellness {
+                    wellnessSide(shown, w)
+                } else {
+                    rows(shown)
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
+    }
+
+    /// The right column of a wellness page (v2 mockups): two cards that
+    /// belong to the big one.
+    @ViewBuilder private func wellnessSide(_ shown: HomeCardShown, _ w: WellnessView) -> some View {
+        let now = nowMs(Date(), offset: offset)
+        VStack(spacing: 12) {
+            switch shown {
+            case .reflect where w.today.bookend == .evening:
+                PlainlyCard(wellness: w, nowMs: now)
+            case .reflect:
+                DayStartCard(day: vm.day, config: vm.settings.day, today: w.today)
+                if let g = vm.body {
+                    GaugeBarsCard(gauges: g, note: "Gauges start at half each morning")
+                }
+                Spacer(minLength: 0)
+            case .week:
+                NoticedCard(insight: WellnessText.noticed(w))
+                TryThisCard(insight: WellnessText.tryThis(w)) { model.wellnessAnalytics = true }
+            default:
+                if let g = vm.body {
+                    GaugeBarsCard(gauges: g)
+                        .onTapGesture { model.showHomeCard(.body, from: shown) }
+                        .help("Open water and stretch")
+                }
+                DecisionsCard(wellness: w)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    }
+
+    /// One list, not three cards: the big card is the only container on
+    /// this screen.
+    private func rows(_ shown: HomeCardShown) -> some View {
+        VStack(spacing: 0) {
+            timerRow
+            Hairline()
+            if vm.settings.calendar.enabled {
+                calendarRow
+                Hairline()
+            }
+            if let day = vm.day, shown != .day {
+                dayRow(day)
+                Hairline()
+            }
+            agentsRow
+            Hairline()
+            inboxRow
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     @ViewBuilder private func bigCard(_ shown: HomeCardShown) -> some View {
@@ -67,6 +105,12 @@ struct HomeTab: View {
                 model.showHomeCard(.body)
                 model.send(command)
             }
+        case (.day, _, let day?, let w?):
+            WellnessDayCard(day: day, config: vm.settings.day, today: w.today)
+                .opens("day settings", model) {
+                    model.settingsSection = .day
+                    model.selectTab(.settings)
+                }
         case (.day, _, let day?, _):
             dayCard(day)
         case (.reflect, _, _, let w?) where w.today.bookend == .evening:
@@ -78,7 +122,7 @@ struct HomeTab: View {
         case (.week, _, _, let w?):
             // The time is read when drawn, not on a timer: opening the panel
             // brings a fresh view model anyway.
-            WeekCard(wellness: w, nowMs: nowMs(Date(), offset: offset)) { model.wellnessAnalytics = true }
+            WeekCard(wellness: w, nowMs: nowMs(Date(), offset: offset))
         default:
             nowPlaying
         }

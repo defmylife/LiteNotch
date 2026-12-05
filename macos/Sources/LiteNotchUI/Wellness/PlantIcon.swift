@@ -55,10 +55,11 @@ struct MoodFace: View {
 struct MoodPicker: View {
     let selected: Int?
     var size: CGFloat = 26
+    var spacing: CGFloat = 6
     let pick: (Int) -> Void
 
     var body: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: spacing) {
             ForEach(1...5, id: \.self) { v in
                 Button {
                     pick(v)

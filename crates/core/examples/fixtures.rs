@@ -216,6 +216,10 @@ fn wellness(checked_in: bool) -> Core {
     });
     let mut p = litenotch_core::state::Persisted::default();
     p.settings.wellness.enabled = true;
+    // Day progress and the gauges too: Home's wellness pages show them.
+    p.settings.day.enabled = true;
+    p.settings.body.water_mins = 90;
+    p.settings.body.stretch_mins = 60;
     p.wellness = Some(PersistedWellness {
         days,
         bag: Vec::new(),
@@ -223,6 +227,12 @@ fn wellness(checked_in: bool) -> Core {
     let mut c = Core::new(p);
     c.apply(Input::Tick, T0 - 3 * 3_600_000);
     c.apply(Input::Command(Command::PanelOpened), T0 - 3_600_000);
+    // Two cups and a full stretch, so the gauges do not take Home.
+    c.apply(Input::Command(Command::BodyDrink), T0 - 20 * 60_000);
+    c.apply(Input::Command(Command::BodyDrink), T0 - 60_000);
+    for _ in 0..3 {
+        c.apply(Input::Command(Command::BodyStretch), T0 - 60_000);
+    }
     if checked_in {
         c.apply(
             Input::Command(Command::WellnessMood {
@@ -588,6 +598,11 @@ fn main() {
     let evening = T0 + 6 * 3_600_000;
     let mut e = wellness(true);
     e.apply(Input::Tick, evening);
+    e.apply(Input::Command(Command::BodyDrink), evening - 20 * 60_000);
+    e.apply(Input::Command(Command::BodyDrink), evening);
+    for _ in 0..3 {
+        e.apply(Input::Command(Command::BodyStretch), evening);
+    }
     views.push(("wellness-evening", e.view(evening + 20)));
 
     let schema = serde_json::to_string_pretty(&litenotch_core::schema::schema()).expect("schema");

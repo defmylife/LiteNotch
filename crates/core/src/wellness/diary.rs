@@ -96,7 +96,7 @@ mod tests {
         assert!(md.contains("**Morning** · mood 4/5"));
         assert!(md.contains(&format!("> {}", PROMPTS[0].text)));
         assert!(md.contains("Intention: Walk at lunch"));
-        assert!(md.contains("*What went well today?*\nShipped it\nLunch outside"));
+        assert!(md.contains("*What did I do well today?*\nShipped it\nLunch outside"));
         assert!(md.contains("6.0 h at the screen"));
         assert!(md.contains("12 decisions in the notch"));
         assert!(md.contains("3 refills"));

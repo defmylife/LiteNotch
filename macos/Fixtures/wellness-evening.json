@@ -1,14 +1,22 @@
 {
   "compact": {
-    "kind": "idle",
-    "title": "",
+    "kind": "day",
+    "title": "Day",
     "value": "",
-    "ends_at_ms": null,
-    "total_secs": null,
+    "ends_at_ms": 1794420000000,
+    "total_secs": 28800,
     "count": 0,
     "peek": null
   },
-  "compact_secondary": null,
+  "compact_secondary": {
+    "kind": "body",
+    "title": "Stretch",
+    "value": "",
+    "ends_at_ms": 1794425200000,
+    "total_secs": 3600,
+    "count": 0,
+    "peek": null
+  },
   "waiting": false,
   "attention": false,
   "pomodoro": {
@@ -184,8 +192,27 @@
   "calendar": {
     "events": []
   },
-  "day": null,
-  "body": null,
+  "day": {
+    "start_ms": 1794391200000,
+    "end_ms": 1794420000000,
+    "line": "Take a deep breath."
+  },
+  "body": {
+    "water": {
+      "span_ms": 5400000,
+      "left_ms": 4200000,
+      "empty_at_ms": 1794425800000,
+      "last_ms": 1794421600000,
+      "last_label": "+200 ml"
+    },
+    "stretch": {
+      "span_ms": 3600000,
+      "left_ms": 3600000,
+      "empty_at_ms": 1794425200000,
+      "last_ms": 1794421600000,
+      "last_label": "+1"
+    }
+  },
   "wellness": {
     "today": {
       "day_ms": 1794366000000,
@@ -200,16 +227,16 @@
       "mood_pm": null,
       "review": null,
       "questions": [
-        "What went well today?",
-        "What would you do differently?",
-        "What are you grateful for?"
+        "What did I do well today?",
+        "Where did I fall short, and what was in my control?",
+        "What will I do differently tomorrow?"
       ],
-      "screen_ms": 7200000,
-      "screen_since_ms": 1794396400000,
-      "longest_stretch_ms": 7200000,
+      "screen_ms": 32400000,
+      "screen_since_ms": 1794421600000,
+      "longest_stretch_ms": 21660000,
       "breaks": 0,
-      "water_refills": 0,
-      "stretch_refills": 0,
+      "water_refills": 4,
+      "stretch_refills": 6,
       "decisions": {
         "allow": 0,
         "deny": 0,
@@ -219,8 +246,8 @@
       },
       "decisions_total": 0,
       "app_switches": 0,
-      "waterings": 1,
-      "plant_stage": 1
+      "waterings": 11,
+      "plant_stage": 4
     },
     "week": [
       {
@@ -267,10 +294,10 @@
       },
       {
         "day_ms": 1794366000000,
-        "plant_stage": 1,
+        "plant_stage": 4,
         "mood": 4,
         "decisions": 0,
-        "screen_ms": 7200000
+        "screen_ms": 32400000
       }
     ],
     "series": [
@@ -292,9 +319,9 @@
           411,
           374,
           337,
-          120
+          540
         ],
-        "average": 352.3
+        "average": 390.5
       },
       {
         "metric": "stretch",
@@ -314,9 +341,9 @@
           114,
           91,
           68,
-          120
+          361
         ],
-        "average": 90.5
+        "average": 112.4
       },
       {
         "metric": "breaks",
@@ -358,9 +385,9 @@
           2,
           2,
           3,
-          0
+          10
         ],
-        "average": 1.8
+        "average": 2.7
       },
       {
         "metric": "decisions",
@@ -440,7 +467,7 @@
       {
         "id": "mood_screen",
         "kind": "noticed",
-        "text": "On your best-mood days you were at the screen about 5.3 h, on the others about 6.3 h.",
+        "text": "On your best-mood days you were at the screen about 6.7 h, on the others about 6.3 h.",
         "why": "5 days with a mood of 4 or 5, 6 with less.",
         "source": "Your own data"
       }
@@ -564,7 +591,7 @@
       "still_working": true
     },
     "day": {
-      "enabled": false,
+      "enabled": true,
       "start_min": 600,
       "end_min": 1080,
       "days": 31,
@@ -573,8 +600,8 @@
       "motion": false
     },
     "body": {
-      "water_mins": 0,
-      "stretch_mins": 0,
+      "water_mins": 90,
+      "stretch_mins": 60,
       "show": "both"
     },
     "wellness": {

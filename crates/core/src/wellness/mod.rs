@@ -44,9 +44,9 @@ pub const WEEK_DAYS: u32 = 7;
 
 /// The evening's three questions; the review says which one it answers.
 pub const REVIEW_QUESTIONS: [&str; 3] = [
-    "What went well today?",
-    "What would you do differently?",
-    "What are you grateful for?",
+    "What did I do well today?",
+    "Where did I fall short, and what was in my control?",
+    "What will I do differently tomorrow?",
 ];
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

@@ -338,7 +338,7 @@ mod tests {
             panic!("{fx:?}")
         };
         assert!(md.contains("Intention: Walk at lunch"));
-        assert!(md.contains("*What are you grateful for?*\nThe sun"));
+        assert!(md.contains("*What will I do differently tomorrow?*\nThe sun"));
         // Saved and restored.
         let back = Core::new(c.persisted());
         assert_eq!(back.view(evening).wellness.unwrap().today.mood_am, Some(4));

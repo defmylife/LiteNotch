@@ -108,7 +108,7 @@ mod tests {
         let out = csv(&ledger(), true);
         assert!(out.starts_with(&format!("{},{}\r\n", COUNTS.join(","), TEXT.join(","))));
         assert!(out.contains(
-            ",\"'=ship, \"\"calmly\"\"\",What are you grateful for?,\"tea\nfriends\"\r\n"
+            ",\"'=ship, \"\"calmly\"\"\",What will I do differently tomorrow?,\"tea\nfriends\"\r\n"
         ));
     }
 

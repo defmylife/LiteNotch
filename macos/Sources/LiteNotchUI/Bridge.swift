@@ -66,6 +66,10 @@ public enum ShellCommand: Equatable {
     case wellnessPromptNext
     case wellnessSkip(slot: WellnessSlot)
     case wellnessCopyDiary
+    /// "Delete wellness history", only after `DeleteConfirm`.
+    case wellnessClear
+    /// Write a CSV to a file the user chose in the save panel.
+    case exportCsv(kind: ExportKind, path: String, includeText: Bool)
     case clipCopy(id: Int)
     /// Copy without the formatting it was copied with.
     case clipCopyPlain(id: Int)
@@ -156,6 +160,9 @@ public enum ShellCommand: Equatable {
         case .wellnessPromptNext: return c("wellness_prompt_next")
         case .wellnessSkip(let slot): return c("wellness_skip", ["slot": slot.rawValue])
         case .wellnessCopyDiary: return c("wellness_copy_diary")
+        case .wellnessClear: return c("wellness_clear")
+        case .exportCsv(let kind, let path, let text):
+            return c("export_csv", ["kind": kind.rawValue, "path": path, "include_text": text])
         case .pomodoroReset: return c("pomodoro_reset")
         case .clipCopy(let id): return c("clip_copy", ["id": id])
         case .clipCopyPlain(let id): return c("clip_copy_plain", ["id": id])
@@ -591,6 +598,11 @@ public final class PanelState: ObservableObject {
     /// Home shows the wellness numbers (opened from the week card) instead
     /// of the dashboard, until the panel closes or Back is pressed.
     @Published public var wellnessAnalytics = false
+    /// The delete question over the panel (D10); closing the panel cancels it.
+    @Published public var deleteConfirm: DeleteConfirm?
+    /// Asks where to save an export; the real one is `SavePanel.ask`, tests
+    /// put a fake here.
+    public var chooseFile: (_ suggestedName: String, _ done: @escaping (URL?) -> Void) -> Void = SavePanel.ask
     /// Where Home's big card is, in the hosting view (top-left origin), so
     /// an up/down swipe counts only over it. Not published: layout only.
     var homeCardFrame: CGRect = .null
@@ -702,6 +714,22 @@ public final class PanelState: ObservableObject {
         }()
         app?.send(command)
         if let s = passed, let bundle = s.app { follow(.app(bundleId: bundle, tty: s.tty)) }
+    }
+    /// Shows a delete question; its button runs `action`.
+    public func ask(_ question: DeleteConfirm) { deleteConfirm = question }
+
+    public func answerDelete(_ yes: Bool) {
+        let q = deleteConfirm
+        deleteConfirm = nil
+        if yes { q?.action() }
+    }
+
+    /// Export… (D9): the user picks a file, the core writes the CSV there.
+    public func export(_ kind: ExportKind, includeText: Bool = false) {
+        chooseFile(ExportName.suggested(kind, today: Date())) { [weak self] url in
+            guard let url else { return }
+            self?.send(.exportCsv(kind: kind, path: url.path, includeText: includeText))
+        }
     }
     public func refreshClaudeWeb(_ ids: [String], force: Bool = false) { app?.claudeWeb.refresh(ids, force: force) }
     public func refreshClaudeCodeLogin(force: Bool = true) { app?.claudeWeb.refreshOAuth(force: force) }
@@ -973,6 +1001,7 @@ public final class PanelState: ObservableObject {
             hoverOpenedAt = nil
             homeCardHeld = nil
             wellnessAnalytics = false
+            deleteConfirm = nil
             // An unsaved Calendar form is dropped: a later hover must not
             // land on it with a field ready to take the keyboard.
             switch calendarPage {

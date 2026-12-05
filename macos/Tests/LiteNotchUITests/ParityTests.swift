@@ -66,6 +66,7 @@ final class ParityTests: XCTestCase {
         try check("wellness_bookend", Bookend.self)
         try check("wellness_theme", WellnessTheme.self)
         try check("insight_kind", InsightKind.self)
+        try check("export_kind", ExportKind.self)
     }
 
     func testTheTerminalListIsTheCores() throws {

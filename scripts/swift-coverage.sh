@@ -19,6 +19,7 @@ EXCLUDED = {
     "SystemNotificationObserver.swift": "AXObserver on Notification Center, needs Accessibility",
     "EventKitSource.swift": "the real EventKit store, needs calendar permission",
     "TerminalWindow.swift": "osascript driving Terminal/iTerm2, needs Automation permission",
+    "SavePanel.swift": "the real NSSavePanel, a modal window no unit test can answer",
 }
 
 path, root = sys.argv[1], sys.argv[2]

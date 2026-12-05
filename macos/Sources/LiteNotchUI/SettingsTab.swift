@@ -44,6 +44,8 @@ struct SettingsTab: View {
     @State private var pending: DispatchWorkItem?
     /// The hue strip was asked for (it also shows for a custom accent).
     @State private var customAccent = false
+    /// Export… adds what the user wrote (intentions, reviews) when ticked.
+    @State private var exportText = false
 
     init(vm: ViewModel, model: PanelState) {
         self.vm = vm
@@ -491,6 +493,25 @@ struct SettingsTab: View {
                 "Your numbers", $draft.wellnessConfig.analytics,
                 caption: "Two weeks of your own numbers, with suggestions that say why. Decisions count only those made in the notch.")
         }
+        // Turning wellness off keeps the history; deleting it is its own
+        // button, behind a question (D10).
+        if draft.wellnessConfig.enabled || vm.wellnessKept > 0 {
+            row("Wellness history", caption: SettingsText.wellnessHistory(days: vm.wellnessKept)) {
+                HStack(spacing: 6) {
+                    TextPill(title: "Export\u{2026}", height: 22) { model.export(.wellness, includeText: exportText) }
+                        .disabled(vm.wellnessKept == 0)
+                        .help("Save your wellness days as a CSV file where you choose")
+                    TextPill(title: "Delete\u{2026}", tint: vm.wellnessKept == 0 ? NT.text3 : NT.deny, height: 22) {
+                        model.ask(DeleteConfirm(DeleteText.wellness(days: vm.wellnessKept)) { send(.wellnessClear) })
+                    }
+                    .disabled(vm.wellnessKept == 0)
+                    .help("Delete every wellness day kept on this Mac")
+                }
+            }
+            toggle(
+                "Export what I wrote", $exportText,
+                caption: "Adds your intentions and reviews to the file. Off: counts and moods only.")
+        }
         // Home's big card shows the day, the gauges or the music; all three
         // are set on this page, so the choice lives here too.
         Hairline().padding(.vertical, 2)
@@ -613,9 +634,12 @@ struct SettingsTab: View {
     @ViewBuilder private var clipboard: some View {
         toggle("Clipboard history", $draft.clipboard.enabled)
         toggle(
-            "Keep after restart", $draft.general.persistClipboard,
+            "Keep after restart",
+            askBeforeOff($draft.general.persistClipboard, when: clipsKept > 0) {
+                DeleteText.clipsOnQuit(count: clipsKept)
+            },
             caption: "When off, history is forgotten when LiteNotch quits.")
-        stepper("History size", $draft.clipboard.maxItems, SettingsLimits.clipboardItems, step: 10, unit: "items")
+        stepper("History size", askBeforeShrink($draft.clipboard.maxItems), SettingsLimits.clipboardItems, step: 10, unit: "items")
         toggle(
             "Skip passwords", $draft.clipboard.ignoreConcealed,
             caption: "Ignores what password managers copy.")
@@ -754,7 +778,10 @@ struct SettingsTab: View {
 
     @ViewBuilder private var privacy: some View {
         toggle(
-            "Usage statistics (stays on this Mac)", $draft.analytics.enabled,
+            "Usage statistics (stays on this Mac)",
+            askBeforeOff($draft.analytics.enabled, when: analyticsUses > 0, confirm: "Turn off and delete") {
+                DeleteText.analyticsOff(uses: analyticsUses)
+            },
             caption: "Daily counts only. Nothing leaves this Mac.")
         VStack(spacing: 3) {
             ForEach(Array(vm.analytics.prefix(5).enumerated()), id: \.offset) { _, f in
@@ -771,8 +798,51 @@ struct SettingsTab: View {
         }
         .padding(.vertical, 2)
         row("Stored counts") {
-            TextPill(title: "Clear counts", tint: NT.text2, height: 22) { send(.analyticsClear) }
+            HStack(spacing: 6) {
+                TextPill(title: "Export\u{2026}", height: 22) { model.export(.analytics) }
+                    .disabled(analyticsUses == 0)
+                    .help("Save every stored count as a CSV file where you choose")
+                TextPill(title: "Clear counts", tint: analyticsUses == 0 ? NT.text3 : NT.text2, height: 22) {
+                    model.ask(DeleteConfirm(DeleteText.analyticsClear(uses: analyticsUses)) { send(.analyticsClear) })
+                }
+                .disabled(analyticsUses == 0)
+            }
         }
+    }
+
+    private var analyticsUses: Int { vm.analytics.reduce(0) { $0 + $1.count } }
+    private var clipsKept: Int { vm.clipboard.items.filter { !$0.pinned }.count }
+
+    /// A switch whose "off" deletes something asks first (D10); turning it on,
+    /// or off with nothing to delete, goes through at once.
+    private func askBeforeOff(
+        _ b: Binding<Bool>, when needed: Bool, confirm: String = "Turn off",
+        _ text: @escaping () -> (String, String)
+    ) -> Binding<Bool> {
+        Binding(
+            get: { b.wrappedValue },
+            set: { new in
+                if !new && b.wrappedValue && needed {
+                    model.ask(DeleteConfirm(text(), confirm: confirm) { b.wrappedValue = false })
+                } else {
+                    b.wrappedValue = new
+                }
+            })
+    }
+
+    /// Lowering the history size below what is kept drops the oldest items:
+    /// asked first (D10).
+    private func askBeforeShrink(_ b: Binding<Int>) -> Binding<Int> {
+        Binding(
+            get: { b.wrappedValue },
+            set: { new in
+                let drop = SettingsText.dropped(kept: clipsKept, newSize: new)
+                if drop > 0 && new < b.wrappedValue {
+                    model.ask(DeleteConfirm(DeleteText.historyShrink(drop: drop)) { b.wrappedValue = new })
+                } else {
+                    b.wrappedValue = new
+                }
+            })
     }
 
     // MARK: Rows

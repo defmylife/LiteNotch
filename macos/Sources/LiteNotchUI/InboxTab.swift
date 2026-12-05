@@ -32,12 +32,11 @@ struct InboxTab: View {
                 if vm.inbox.unread > 0 {
                     TextPill(title: "Mark all read", height: 24) { send(.notifyMarkRead) }
                 }
-                ConfirmPill(
-                    title: "Clear inbox", question: ConfirmGate.question(count: rows.count),
-                    help: "Remove every notification", enabled: !rows.isEmpty
-                ) {
-                    send(.notifyClear)
+                TextPill(title: "Clear inbox", tint: rows.isEmpty ? NT.text3 : NT.text2, height: 24) {
+                    model.ask(DeleteConfirm(DeleteText.inbox(count: rows.count)) { send(.notifyClear) })
                 }
+                .disabled(rows.isEmpty)
+                .help("Remove every notification")
             }
             .frame(height: 24)
             systemRow

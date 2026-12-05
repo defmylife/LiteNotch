@@ -651,10 +651,11 @@ private struct EventPage: View {
                         model.calendarPage = .edit(key)
                     }
                     .help("Change the title, time or place")
-                    ConfirmPill(
-                        title: "Delete", question: d.recurring ? "Delete this one?" : "Delete event?",
-                        help: d.recurring ? "Delete this occurrence; the others stay" : "Delete it from your calendar",
-                        enabled: !busy, height: 22, action: { delete(d) })
+                    TextPill(title: "Delete", tint: busy ? NT.text3 : NT.text2, height: 22) {
+                        model.ask(DeleteConfirm(DeleteText.event(title: d.title, recurring: d.recurring)) { delete(d) })
+                    }
+                    .disabled(busy)
+                    .help(d.recurring ? "Delete this occurrence; the others stay" : "Delete it from your calendar")
                 } else {
                     TextPill(title: "Open Calendar", height: 22) {
                         model.app?.calendarEditor?.showInCalendar(startMs: d.startMs)

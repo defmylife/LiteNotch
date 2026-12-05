@@ -891,6 +891,13 @@ struct ExpandedView: View {
                     .padding(.horizontal, ear + 14)
                     .padding(.top, 8)
                     .padding(.bottom, 20)
+                    .overlay {
+                        if let q = model.deleteConfirm {
+                            DeleteConfirmCard(
+                                question: q, cancel: { model.answerDelete(false) },
+                                confirm: { model.answerDelete(true) })
+                        }
+                    }
                 } else {
                     Spacer()
                 }

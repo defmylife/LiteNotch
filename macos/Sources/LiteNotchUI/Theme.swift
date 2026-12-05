@@ -798,59 +798,6 @@ public struct ConfirmGate: Equatable {
     }
 }
 
-/// A pill that asks before it acts: the first click turns it red and asks,
-/// the second click acts.
-struct ConfirmPill: View {
-    let title: String
-    let question: String
-    var help: String = ""
-    var enabled = true
-    var height: CGFloat = 24
-    let action: () -> Void
-
-    @State private var gate = ConfirmGate()
-    @State private var armed = false
-
-    var body: some View {
-        Button(action: tap) {
-            Text(verbatim: armed ? question : title)
-                .nfont(armed ? .emphasis : .bodyMedium)
-                .foregroundStyle(armed ? NT.deny : (enabled ? NT.text2 : NT.text3))
-                .lineLimit(1).fixedSize()
-                .padding(.horizontal, 10)
-                .frame(height: height)
-                .background(armed ? NT.deny.opacity(0.16) : Color.clear, in: Capsule())
-                .contentShape(Capsule())
-                .controlHover(Capsule())
-        }
-        .buttonStyle(.plain)
-        .disabled(!enabled)
-        .help(armed ? "Click again to confirm" : help)
-        .accessibilityLabel(Text(verbatim: armed ? "\(question) Activate again to confirm." : title))
-        .onHover { inside in if !inside { disarm() } }
-        .onDisappear(perform: disarm)
-    }
-
-    private func tap() {
-        let now = Date()
-        if gate.tap(at: now) {
-            armed = false
-            action()
-            return
-        }
-        armed = true
-        let stamp = gate.armedAt
-        DispatchQueue.main.asyncAfter(deadline: .now() + ConfirmGate.window) {
-            if gate.armedAt == stamp { disarm() }
-        }
-    }
-
-    private func disarm() {
-        gate.disarm()
-        armed = false
-    }
-}
-
 struct ProgressBar: View {
     var value: Double
     var tint: Color = NT.text1

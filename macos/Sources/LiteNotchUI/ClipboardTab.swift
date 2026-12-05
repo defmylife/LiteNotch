@@ -34,12 +34,11 @@ struct ClipboardTab: View {
                     symbol: "eyedropper", label: "Pick a colour from the screen", size: 12, frame: 30,
                     help: "Pick a colour from anywhere on the screen and copy it as #RRGGBB"
                 ) { model.pickColor() }
-                ConfirmPill(
-                    title: "Clear history", question: ConfirmGate.question(count: clearCount),
-                    help: "Remove everything except pinned items, and the picked colours", enabled: hasUnpinned, height: 30
-                ) {
-                    model.send(.clipClear)
+                TextPill(title: "Clear history", tint: hasUnpinned ? NT.text2 : NT.text3, height: 30) {
+                    model.ask(DeleteConfirm(DeleteText.clipboard(count: clearCount)) { model.send(.clipClear) })
                 }
+                .disabled(!hasUnpinned)
+                .help("Remove everything except pinned items, and the picked colours")
             }
             swatches
             if items.isEmpty {

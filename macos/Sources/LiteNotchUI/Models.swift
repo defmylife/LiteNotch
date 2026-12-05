@@ -1521,6 +1521,8 @@ public struct ViewModel: Codable, Equatable {
     public var body: BodyView? = nil
     /// Check-in, plant, week and two weeks of numbers, while wellness is on.
     public var wellness: WellnessView? = nil
+    /// Days of wellness history kept, on or off (0 when none).
+    public var wellnessKept: Int = 0
     /// Colours picked from the screen, newest first.
     public var colors: [String]
     public var analytics: [FeatureCount]
@@ -1550,6 +1552,7 @@ extension ViewModel {
         day = try? c.decodeIfPresent(DayView.self, forKey: .day)
         body = try? c.decodeIfPresent(BodyView.self, forKey: .body)
         wellness = try? c.decodeIfPresent(WellnessView.self, forKey: .wellness)
+        wellnessKept = (try? c.decodeIfPresent(Int.self, forKey: .wellnessKept)) ?? 0
         colors = (try? c.decodeIfPresent([String].self, forKey: .colors)) ?? []
         analytics = try c.decode([FeatureCount].self, forKey: .analytics)
         update = (try? c.decodeIfPresent(UpdateView.self, forKey: .update)) ?? .none

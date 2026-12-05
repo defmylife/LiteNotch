@@ -139,6 +139,19 @@ fn bookends_follow_office_hours_and_wake_at_their_edges() {
 }
 
 #[test]
+fn a_day_off_asks_nothing() {
+    let mut w = on();
+    let saturday = MONDAY + 5 * 24 * HOUR;
+    settle(&mut w, saturday + 8 * HOUR, true);
+    assert_eq!(today(&w, saturday + 8 * HOUR).bookend, Bookend::Day);
+    settle(&mut w, saturday + 19 * HOUR, true);
+    assert_eq!(today(&w, saturday + 19 * HOUR).bookend, Bookend::Day);
+    // Still counted: the plant and the facts do not take the day off.
+    w.water(saturday + 19 * HOUR, 0);
+    assert_eq!(today(&w, saturday + 19 * HOUR).waterings, 1);
+}
+
+#[test]
 fn bookends_can_be_turned_off_one_by_one() {
     let mut w = Wellness::default();
     w.set_config(

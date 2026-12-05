@@ -564,8 +564,8 @@ public enum HomeCardShown: Equatable {
 /// A fixed choice shows that card, or now playing when it has nothing to
 /// show (day progress off or a day off, both gauges off). Auto takes the
 /// first that applies:
-/// 1. the gauges, if one is below `lowPct` (20 %);
-/// 2. the check-in or the review, while one is due (wellness);
+/// 1. the check-in or the review, while one is due (wellness);
+/// 2. the gauges, if one is below `lowPct` (20 %);
 /// 3. music, for `musicMs` (one minute) after a new track starts;
 /// 4. the gauges, if one is below `halfPct` (50 %);
 /// 5. the day, if day progress is on;
@@ -613,8 +613,10 @@ public enum HomeCardPick {
         case .auto:
             let lowest = lowestPct(vm, nowMs: nowMs)
             let playing = vm.media?.playing ?? false
-            if let l = lowest, l < lowPct { return .body }
+            // A due check-in or review comes first: it has its hours, and a
+            // low gauge also shows in the closed notch (Sea, 2026-12-05).
             if reflectDue(vm) { return .reflect }
+            if let l = lowest, l < lowPct { return .body }
             if newTrack(vm, nowMs: nowMs) { return .media }
             if let l = lowest, l < halfPct { return .body }
             if vm.day != nil { return .day }

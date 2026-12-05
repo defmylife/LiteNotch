@@ -360,6 +360,10 @@ impl Wellness {
 
     fn bookend(&self, now: u64, offset: i32, office: &DayConfig) -> Bookend {
         let today = day::day_of(now, offset);
+        // A day off asks nothing (Sea, 2026-12-05).
+        if !day::is_office_day(office, today) {
+            return Bookend::Day;
+        }
         let (mid, end) = Self::marks(today, offset, office);
         let d = self.ledger.get(today).cloned().unwrap_or_default();
         let checked_in = d.mood_am.is_some() || d.intention.is_some() || d.skipped_am;

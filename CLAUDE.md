@@ -221,7 +221,9 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   `day.home_card`: Auto, Day, Music, Body) shows the day instead of now
   playing. The rule is `HomeCardPick` (Models.swift): a fixed choice shows
   that card, or now playing when it has nothing to show. Auto takes the
-  first that applies: the gauges if one is below 20 %; music for one
+  first that applies: a due wellness check-in or review (a fork rule,
+  Sea Dec 2026: it has its hours, a low gauge also shows in the closed
+  notch); the gauges if one is below 20 %; music for one
   minute after a new track starts (`media.changed_at_ms`, set by the core
   when the title or artist changes while playing); the gauges if one is
   below 50 %; the day; music while it plays; the gauges; now playing.
@@ -347,6 +349,9 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   then names the new question of its number. The buttons say "Save to
   diary"; it is still local, "Copy for Notion" beside it. Office hours on
   the cards come from `settings.day` minutes, not a time zone.
+  Check-in and review are offered on office days only (`day.days`,
+  whether or not day progress is on; Sea: a day off asks nothing); the
+  counts, the plant and the facts go on every day. Words: `GLOSSARY.md`.
   Decisions (D1–D10 with reasons are in the spec):
   D1 a wellness day is the Day progress day (03:00 to 03:00). D2 its
   history is its own `wellness` section of the saved file, never part of

@@ -132,6 +132,12 @@ pub fn day_start_ms(day: u32, utc_offset_secs: i32) -> u64 {
     local_midnight_ms(day, utc_offset_secs) + ROLLOVER_MS
 }
 
+/// Whether day number `day` is one of the chosen office days, whether or
+/// not day progress itself is on.
+pub fn is_office_day(cfg: &DayConfig, day: u32) -> bool {
+    cfg.days & (1 << weekday(day)) != 0
+}
+
 /// Today's office hours, or `None` when off or not a working day.
 pub fn today(cfg: &DayConfig, now_ms: u64, utc_offset_secs: i32) -> Option<DayView> {
     if !cfg.enabled {

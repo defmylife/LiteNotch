@@ -473,6 +473,24 @@ struct SettingsTab: View {
         toggle(
             "Stretch", gauge($draft.body.stretchMins, SettingsLimits.stretchMins),
             caption: "Tap once for each stretch. The notch says so at 20 % and when either runs out.")
+        // Wellness: the day's bookends, the plant and the week; like the
+        // gauges, a quiet reading of the day, off by default.
+        Hairline().padding(.vertical, 2)
+        toggle(
+            "Wellness", $draft.wellnessConfig.enabled,
+            caption:
+                "A morning check-in, an evening review, a plant that grows with breaks and refills, and your week. Stays on this Mac.")
+        if draft.wellnessConfig.enabled {
+            toggle(
+                "Morning check-in", $draft.wellnessConfig.morning,
+                caption: "A mood, a short Stoic prompt and one line for the day, until midday.")
+            toggle(
+                "Evening review", $draft.wellnessConfig.evening,
+                caption: "A mood, one of three questions and the day in plain facts, after work.")
+            toggle(
+                "Your numbers", $draft.wellnessConfig.analytics,
+                caption: "Two weeks of your own numbers, with suggestions that say why. Decisions count only those made in the notch.")
+        }
         // Home's big card shows the day, the gauges or the music; all three
         // are set on this page, so the choice lives here too.
         Hairline().padding(.vertical, 2)

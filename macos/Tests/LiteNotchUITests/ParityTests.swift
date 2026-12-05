@@ -62,6 +62,10 @@ final class ParityTests: XCTestCase {
         try check("update_channel", UpdateChannel.self)
         try check("peek_kind", PeekKind.self)
         try check("activity_kind", ActivityKind.self)
+        try check("wellness_slot", WellnessSlot.self)
+        try check("wellness_bookend", Bookend.self)
+        try check("wellness_theme", WellnessTheme.self)
+        try check("insight_kind", InsightKind.self)
     }
 
     func testTheTerminalListIsTheCores() throws {

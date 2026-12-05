@@ -57,6 +57,15 @@ public enum ShellCommand: Equatable {
     case soundPreview(name: String)
     /// A cup of water; one stretching movement (`body` gauges).
     case bodyDrink, bodyStretch
+    /// Wellness: the morning or evening mood (1–5), the morning's line, the
+    /// evening's answer to one of three questions, another prompt, skipping a
+    /// bookend, and today as Markdown on the pasteboard.
+    case wellnessMood(slot: WellnessSlot, value: Int)
+    case wellnessIntention(String)
+    case wellnessReview(question: Int, text: String)
+    case wellnessPromptNext
+    case wellnessSkip(slot: WellnessSlot)
+    case wellnessCopyDiary
     case clipCopy(id: Int)
     /// Copy without the formatting it was copied with.
     case clipCopyPlain(id: Int)
@@ -141,6 +150,12 @@ public enum ShellCommand: Equatable {
         case .soundPreview(let name): return c("sound_preview", ["name": name])
         case .bodyDrink: return c("body_drink")
         case .bodyStretch: return c("body_stretch")
+        case .wellnessMood(let slot, let value): return c("wellness_mood", ["slot": slot.rawValue, "value": value])
+        case .wellnessIntention(let text): return c("wellness_intention", ["text": text])
+        case .wellnessReview(let q, let text): return c("wellness_review", ["question": q, "text": text])
+        case .wellnessPromptNext: return c("wellness_prompt_next")
+        case .wellnessSkip(let slot): return c("wellness_skip", ["slot": slot.rawValue])
+        case .wellnessCopyDiary: return c("wellness_copy_diary")
         case .pomodoroReset: return c("pomodoro_reset")
         case .clipCopy(let id): return c("clip_copy", ["id": id])
         case .clipCopyPlain(let id): return c("clip_copy_plain", ["id": id])
@@ -573,6 +588,9 @@ public final class PanelState: ObservableObject {
     @Published public var homeCardHeld: HomeCardShown?
     /// Which way the last card change went, for its slide.
     @Published public var homeCardForward = true
+    /// Home shows the wellness numbers (opened from the week card) instead
+    /// of the dashboard, until the panel closes or Back is pressed.
+    @Published public var wellnessAnalytics = false
     /// Where Home's big card is, in the hosting view (top-left origin), so
     /// an up/down swipe counts only over it. Not published: layout only.
     var homeCardFrame: CGRect = .null
@@ -954,6 +972,7 @@ public final class PanelState: ObservableObject {
             keyboardRequested = false
             hoverOpenedAt = nil
             homeCardHeld = nil
+            wellnessAnalytics = false
             // An unsaved Calendar form is dropped: a later hover must not
             // land on it with a field ready to take the keyboard.
             switch calendarPage {

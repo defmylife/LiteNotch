@@ -12,6 +12,8 @@ struct HomeTab: View {
     var body: some View {
         if model.welcome {
             WelcomeCard { model.app?.dismissWelcome() }
+        } else if model.wellnessAnalytics, let w = vm.wellness {
+            WellnessAnalyticsView(wellness: w, back: { model.wellnessAnalytics = false }, send: model.send)
         } else {
             dashboard
         }
@@ -57,16 +59,26 @@ struct HomeTab: View {
     }
 
     @ViewBuilder private func bigCard(_ shown: HomeCardShown) -> some View {
-        switch (shown, vm.body, vm.day) {
-        case (.body, let gauges?, _):
+        switch (shown, vm.body, vm.day, vm.wellness) {
+        case (.body, let gauges?, _, _):
             BodyCard(gauges: gauges, show: vm.settings.body.show) { command in
                 // Tapping keeps the card: Auto would move on
                 // once a gauge passes 50 %.
                 model.showHomeCard(.body)
                 model.send(command)
             }
-        case (.day, _, let day?):
+        case (.day, _, let day?, _):
             dayCard(day)
+        case (.reflect, _, _, let w?) where w.today.bookend == .evening:
+            EveningReviewCard(
+                today: w.today, nowMs: nowMs(Date(), offset: offset), send: model.send,
+                keyboard: model.requestKeyboard)
+        case (.reflect, _, _, let w?):
+            CheckInCard(today: w.today, send: model.send, keyboard: model.requestKeyboard)
+        case (.week, _, _, let w?):
+            // The time is read when drawn, not on a timer: opening the panel
+            // brings a fresh view model anyway.
+            WeekCard(wellness: w, nowMs: nowMs(Date(), offset: offset)) { model.wellnessAnalytics = true }
         default:
             nowPlaying
         }

@@ -218,6 +218,8 @@ struct CardPageDots: View {
         case .day: return "Day progress"
         case .body: return "Water and stretch"
         case .media: return "Now playing"
+        case .reflect: return "Check-in"
+        case .week: return "Your week"
         }
     }
 }

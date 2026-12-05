@@ -553,6 +553,10 @@ public struct DayConfig: Codable, Equatable {
 /// What Home's big card shows now (`HomeCard` is the choice, this the result).
 public enum HomeCardShown: Equatable {
     case media, day, body
+    /// The morning check-in or the evening review, while one is due.
+    case reflect
+    /// The week at a glance (wellness).
+    case week
 }
 
 /// The rule for Home's big card.
@@ -561,25 +565,37 @@ public enum HomeCardShown: Equatable {
 /// show (day progress off or a day off, both gauges off). Auto takes the
 /// first that applies:
 /// 1. the gauges, if one is below `lowPct` (20 %);
-/// 2. music, for `musicMs` (one minute) after a new track starts;
-/// 3. the gauges, if one is below `halfPct` (50 %);
-/// 4. the day, if day progress is on;
-/// 5. music, while something plays;
-/// 6. the gauges, if on (rather than an empty "Nothing playing");
-/// 7. now playing.
+/// 2. the check-in or the review, while one is due (wellness);
+/// 3. music, for `musicMs` (one minute) after a new track starts;
+/// 4. the gauges, if one is below `halfPct` (50 %);
+/// 5. the day, if day progress is on;
+/// 6. music, while something plays;
+/// 7. the gauges, if on (rather than an empty "Nothing playing");
+/// 8. the week, if wellness is on;
+/// 9. now playing.
+/// A bookend falls due or ends only with a new view model (the core wakes
+/// for it), so it adds no change time of its own.
 public enum HomeCardPick {
     public static let musicMs = 60_000
     public static let lowPct = 20
     public static let halfPct = 50
 
     /// The cards that have something to show, in page order: the day, the
-    /// gauges, now playing (always, it is the fallback).
+    /// gauges, the check-in or review while due, the week, now playing
+    /// (always, it is the fallback).
     public static func pages(_ vm: ViewModel) -> [HomeCardShown] {
         var p: [HomeCardShown] = []
         if vm.day != nil { p.append(.day) }
         if vm.body != nil { p.append(.body) }
+        if reflectDue(vm) { p.append(.reflect) }
+        if vm.wellness != nil { p.append(.week) }
         p.append(.media)
         return p
+    }
+
+    static func reflectDue(_ vm: ViewModel) -> Bool {
+        guard let b = vm.wellness?.today.bookend else { return false }
+        return b == .morning || b == .evening
     }
 
     /// `held` (the user's own pick while the panel is open) wins while it
@@ -598,11 +614,13 @@ public enum HomeCardPick {
             let lowest = lowestPct(vm, nowMs: nowMs)
             let playing = vm.media?.playing ?? false
             if let l = lowest, l < lowPct { return .body }
+            if reflectDue(vm) { return .reflect }
             if newTrack(vm, nowMs: nowMs) { return .media }
             if let l = lowest, l < halfPct { return .body }
             if vm.day != nil { return .day }
             if playing { return .media }
             if vm.body != nil { return .body }
+            if vm.wellness != nil { return .week }
             return .media
         }
     }
@@ -687,6 +705,8 @@ public struct Settings: Codable, Equatable {
     public var sound: SoundConfig = .default
     public var day: DayConfig = .default
     public var body: BodyConfig = .default
+    /// Left out (nil) while untouched, as the core writes it.
+    public var wellness: WellnessConfig? = nil
 }
 
 extension Settings {
@@ -707,6 +727,7 @@ extension Settings {
         sound = (try? c.decodeIfPresent(SoundConfig.self, forKey: .sound)) ?? .default
         day = (try? c.decodeIfPresent(DayConfig.self, forKey: .day)) ?? .default
         body = (try? c.decodeIfPresent(BodyConfig.self, forKey: .body)) ?? .default
+        wellness = try? c.decodeIfPresent(WellnessConfig.self, forKey: .wellness)
     }
 }
 
@@ -1498,6 +1519,8 @@ public struct ViewModel: Codable, Equatable {
     public var day: DayView? = nil
     /// The water and stretch gauges, while either is on.
     public var body: BodyView? = nil
+    /// Check-in, plant, week and two weeks of numbers, while wellness is on.
+    public var wellness: WellnessView? = nil
     /// Colours picked from the screen, newest first.
     public var colors: [String]
     public var analytics: [FeatureCount]
@@ -1526,6 +1549,7 @@ extension ViewModel {
         calendar = (try? c.decodeIfPresent(CalendarView.self, forKey: .calendar)) ?? .empty
         day = try? c.decodeIfPresent(DayView.self, forKey: .day)
         body = try? c.decodeIfPresent(BodyView.self, forKey: .body)
+        wellness = try? c.decodeIfPresent(WellnessView.self, forKey: .wellness)
         colors = (try? c.decodeIfPresent([String].self, forKey: .colors)) ?? []
         analytics = try c.decode([FeatureCount].self, forKey: .analytics)
         update = (try? c.decodeIfPresent(UpdateView.self, forKey: .update)) ?? .none

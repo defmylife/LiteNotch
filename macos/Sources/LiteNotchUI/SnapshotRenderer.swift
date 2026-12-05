@@ -22,7 +22,7 @@ public enum SnapshotRenderer {
             section: SettingsSection = .general, pane: AgentsPane = .sessions,
             timerPane: TimerPane = .focus, clipPreview: Int? = nil,
             calendarPage: CalendarPage = .list,
-            accessibilityNeeded: Bool = false, notchless: Bool = false
+            accessibilityNeeded: Bool = false, notchless: Bool = false, wellnessNumbers: Bool = false
         ) throws {
             // A pending approval opens the panel whatever `expanded` says;
             // a short canvas would show it cut off.
@@ -31,7 +31,8 @@ public enum SnapshotRenderer {
             if let u = try write(
                 vm, expanded: expanded, tab: tab, section: section, pane: pane,
                 timerPane: timerPane, clipPreview: clipPreview, calendarPage: calendarPage,
-                accessibilityNeeded: accessibilityNeeded, notchless: notchless, size: size,
+                accessibilityNeeded: accessibilityNeeded, notchless: notchless,
+                wellnessNumbers: wellnessNumbers, size: size,
                 to: outDir.appendingPathComponent("\(name).png"))
             {
                 written.append(u)
@@ -173,6 +174,16 @@ public enum SnapshotRenderer {
                     try add("body-draining-light-expanded-home", light)
                     try add("body-draining-expanded-settings-day", at, tab: .settings, section: .day)
                 }
+            }
+            if name == "wellness" {
+                // The two-week numbers opened from the week card, and the
+                // switches in Settings › Day.
+                try add("wellness-numbers-expanded-home", vm, wellnessNumbers: true)
+                var light = vm
+                light.settings.appearance.theme = .light
+                try add("wellness-light-expanded-home", light)
+                try add("wellness-numbers-light-expanded-home", light, wellnessNumbers: true)
+                try add("wellness-expanded-settings-day", vm, tab: .settings, section: .day)
             }
             if name == "approval" {
                 var long = vm
@@ -448,7 +459,7 @@ public enum SnapshotRenderer {
         _ vm: ViewModel, expanded: Bool, tab: Tab, section: SettingsSection = .general,
         pane: AgentsPane = .sessions, timerPane: TimerPane = .focus, clipPreview: Int? = nil,
         calendarPage: CalendarPage = .list, accessibilityNeeded: Bool = false, notchless: Bool = false,
-        nowMs: Int = snapshotNowMs, backdrop: Bool = false,
+        wellnessNumbers: Bool = false, nowMs: Int = snapshotNowMs, backdrop: Bool = false,
         zoom: CGFloat = 1, marqueeShift: Int = 0,
         size: CGSize, to url: URL
     ) throws -> URL? {
@@ -462,6 +473,7 @@ public enum SnapshotRenderer {
             vm, expanded: expanded, tab: tab, section: section, pane: pane,
             timerPane: timerPane, clipPreview: clipPreview, calendarPage: calendarPage,
             accessibilityNeeded: accessibilityNeeded)
+        model.primary.wellnessAnalytics = wellnessNumbers
         let offset = nowMs - Int(Date().timeIntervalSince1970 * 1000)
         // "System" renders dark; light variants set the theme explicitly.
         let scheme: ColorScheme = vm.settings.appearance.theme == .light ? .light : .dark

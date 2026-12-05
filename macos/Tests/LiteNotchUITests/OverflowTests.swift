@@ -54,6 +54,16 @@ final class OverflowTests: XCTestCase {
         vm.settings.day.enabled = true
         vm.settings.day.motion = true
         vm.settings.day.icons = icons
+        vm.settings.wellness = WellnessConfig(enabled: true, morning: true, evening: true, analytics: true)
+    }
+
+    func testHomeFitsThePanelWithEveryWellnessCard() throws {
+        for name in ["wellness", "wellness-morning", "wellness-evening"] {
+            let (vm, p) = try panel(name)
+            XCTAssertLessThanOrEqual(height(HomeTab(vm: vm, model: p)), room.height, "Home, \(name)")
+            p.wellnessAnalytics = true
+            XCTAssertLessThanOrEqual(height(HomeTab(vm: vm, model: p)), room.height, "Home › numbers, \(name)")
+        }
     }
 
     func testEverySettingsSectionFitsThePanel() throws {

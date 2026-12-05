@@ -313,6 +313,39 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   percent (`BodySchedule`). Not yet: a button on the empty peek, keeping the levels across
   a restart (they start at half), and a look at the wave in the running app
   (snapshots draw the liquid flat).
+- **Wellness** (`settings.wellness`, off by default, `core::wellness`,
+  shell `Wellness/`; Settings › Day; spec `docs/specs/wellness-home.md`,
+  PoC on Sea's fork): a morning check-in (mood 1–5, a Stoic prompt, one
+  line) and an evening review (mood, one of three questions, "Today,
+  plainly"), a plant that grows with each "watering" (a completed break, a
+  refill, a saved check-in or review; it never withers, no streaks), a
+  week card and two weeks of the user's own numbers with rule-based
+  suggestions that say why and cite a source. Home's big card gains pages
+  `reflect` (Auto shows it while a bookend is due) and `week`; the numbers
+  open from the week card, not as a new tab. Decisions (D1–D10 with
+  reasons are in the spec):
+  D1 a wellness day is the Day progress day (03:00 to 03:00). D2 its
+  history is its own `wellness` section of the saved file, never part of
+  analytics or its upload, so it neither leaves the Mac nor vanishes when
+  analytics is turned off. D3 a decision is the user's own Allow, Deny,
+  Pass, answered question or decided plan in the notch; an expired request
+  is not one (decisions made in a terminal are invisible, so the UI says
+  "in the notch"). D4 app switches are a count of `front_app` changes,
+  never which app. D5 the diary is local (500 chars, sanitized); "Copy for
+  Notion" only puts Markdown on the pasteboard (writing to Notion is phase
+  2). D6 no judgement: no red, no score, facts plus "your average",
+  suggestions as invitations. D7 every part is off by default; while off
+  the view model has no `wellness`, and for a user who never turned it on
+  the file has no `wellness` key and `wellness_kept` (0) is left out, so
+  both are as before (tested). D8 90 days of history.
+  D9 Export… writes a CSV to a file the user picks (see Rules: exports).
+  D10 turning wellness off keeps the history; "Delete wellness history"
+  is its own button, behind the delete question.
+  Screen time and the longest stretch come from the presence the shell
+  already reports (`Core::is_away`), counted on its changes only; bookend
+  edges and 03:00 join `next_deadline`. Nothing is polled and nothing in
+  the view model changes by the second. Checked by unit tests and
+  off-screen snapshots only; not yet seen in the running app.
 - **Sound** (`settings.sound`, on by default, "Glass"): one of the 14
   system alert sounds when the countdown timer, a focus session or a break
   ends (not on skip, reset or pause). The core emits `Effect::PlaySound`
@@ -1029,6 +1062,29 @@ command after changing the core.
   There is no in-app updater (a Developer ID and notarization come first).
 - Analytics record feature-use counters per day only (`analytics::Feature`
   enum; no free-form strings). Uploading is opt-in and not implemented.
+  Turning analytics off deletes the counts (so it asks first, below).
+- **Ask before deleting anything stored** (Sea, 2026-12-05: "warn before
+  deleting anything"). Every user action that deletes stored data goes
+  through `PanelState.ask(DeleteConfirm(...))`: a question over the panel
+  that says what will go and "This cannot be undone.", with Cancel and the
+  destructive button; closing the panel cancels it. The words live in
+  `DeleteText` and are tested. Covered today: Clear counts, turning Usage
+  statistics off, Delete wellness history, Clear clipboard history,
+  turning Keep after restart off, lowering History size below what is
+  kept, Clear inbox, deleting a calendar event. A switch whose off
+  deletes asks only when there is something to delete. Turning a feature
+  off must not delete its data unless that is the only sane behaviour, and
+  then it asks. Not asked: removing one item with its own × and
+  dismissing one notification. A new delete path needs a question and a
+  line here.
+- **Exports** (`export_csv`): the CSV is built in the core (`core::csv`:
+  RFC 4180 quoting, a leading `'` on fields that start like a formula),
+  the shell only picks the file (`SavePanel`, the system save panel) and
+  sends its path, the core accepts only an absolute `.csv` path without
+  `..`, and the runtime writes it owner-only (0600) and posts "Exported"
+  or why not. Only the shell can send it (no socket request). Wellness
+  text goes in only when "Export what I wrote" is ticked. A local file the
+  user chose is not an upload; nothing is sent anywhere.
 - Clipboard history is in memory unless `general.persist_clipboard` is on.
   Files and images are stored as descriptions, not data.
 
@@ -1055,6 +1111,7 @@ alone and only that result counts. `--serial` runs them one at a time:
 | body | the panel open on Home showing the water and stretch gauges (wave animating) | ≤ 1.5 % | ≤ 40 MB |
 | bodyclosed | the closed notch showing the water gauge (redrawn once per percent) | ≤ 1.0 % | ≤ 30 MB |
 | dayover | the closed notch on day progress after the day ended (every icon change past; `ChangeSchedule` hands SwiftUI only times to come, `.explicit` with past ones redrew nonstop) | ≤ 1.0 % | ≤ 30 MB |
+| wellness | the panel open on Home showing the wellness week card (bookends off) | ≤ 1.5 % | ≤ 40 MB |
 | closedglass | the closed notch drawn with glass (Island, Match theme, light) and a countdown; needs a display without a notch | ≤ 1.0 % | ≤ 30 MB |
 
 Bundle ≤ 15 MB (measured on `dist/LiteNotch.app`); Rust line coverage ≥ 90 %;

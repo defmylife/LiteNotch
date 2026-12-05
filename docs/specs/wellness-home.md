@@ -27,6 +27,8 @@ Non-goals (PoC): Notion diary write (phase 2, needs the diary link and schema), 
 | D6 | Judgement | No red, no "too much", no score. Facts plus "your average". Suggestions are phrased as invitations | Tang's principle: "nothing here limits or judges their time". |
 | D7 | Defaults | Every wellness feature is off by default (`settings.wellness.enabled = false`) | Matches every other wellbeing feature; keeps upstreaming possible. |
 | D8 | History length | 90 days, like analytics `RETAIN_DAYS` | Enough for 14-day charts and averages. |
+| D9 | Export (added 2026-12-05, Sea) | Settings › Day › Wellness and Settings › Privacy each get **Export…**: the system save panel, then a CSV. Wellness: one row per day with anything recorded (all counts and both moods); intention and review only with "Export what I wrote" ticked. Usage statistics: one `date,feature,count` row per stored count. The CSV is built in the core (`csv.rs`, `wellness/export.rs`, `Analytics::csv`); the shell sends `export_csv {kind, path, include_text}` with the path the user picked, the core checks it (absolute, `.csv`, no `..`) and the runtime writes it owner-only (0600) | Sea wants the data out. A local file the user chooses is not an upload, so D2 still holds; nothing is sent anywhere. Fields that start like a formula get a leading `'`. The user's own export does not move analytics' `exported_through`, which belongs to the (unbuilt) upload. |
+| D10 | Confirm before any delete (added 2026-12-05, Sea) | Every user action that deletes stored data first shows a question over the panel (`DeleteConfirm`): what will go, "This cannot be undone.", Cancel and the destructive button. Covered: Clear counts and turning Usage statistics off (which clears it), Delete wellness history, Clear clipboard history, turning Keep after restart off (history deleted at quit), lowering History size below what is kept, Clear inbox, deleting a calendar event. Turning wellness off never deletes; deleting is its own button | Sea: "warn before deleting anything". The old two-click `ConfirmPill` did not say what goes or that it cannot be undone. Not asked: removing one clipboard item with its own ×, and dismissing a notification: one visible thing, removed by a control on that very thing. |
 
 ## 3. Architecture: BE (Rust core) vs FE (Swift shell)
 
@@ -70,6 +72,8 @@ Views hold no logic: everything they show comes from the view model. Analytics v
 - `scripts/bench.sh --check` within budget, plus a new `wellness` scenario (panel open on the Week card).
 - With wellness off, the view model and disk file are byte-identical to today's (no `wellness` key written).
 - CLAUDE.md gains a "Wellness" section (what is counted, D1–D8 with reasons, no polling). The polling opt-in rule is NOT added (Sea has not confirmed it).
+- D9: Export… for wellness and usage statistics writes a CSV only to the file chosen in the save panel; core tests for the CSV (quoting, formula guard, text only when asked) and the path check, a runtime test that writes the file 0600.
+- D10: every delete path in D10 asks first; turning wellness off keeps the history (core test); Swift tests for the questions' text and that nothing is sent before Delete.
 - Commits on branch `wellness-home` off fresh `main`, as `defmylife` noreply. Not pushed.
 
 ## 5. Phase 2 (not in this build)

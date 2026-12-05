@@ -126,6 +126,15 @@ impl Ledger {
         self.days.retain(|&d, _| d >= oldest);
     }
 
+    /// Every day kept, oldest first.
+    pub fn days(&self) -> impl Iterator<Item = (u32, &WellnessDay)> {
+        self.days.iter().map(|(d, w)| (*d, w))
+    }
+
+    pub fn clear(&mut self) {
+        self.days.clear();
+    }
+
     pub fn is_empty(&self) -> bool {
         self.days.values().all(|d| !d.has_data())
     }

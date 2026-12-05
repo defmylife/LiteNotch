@@ -18,6 +18,7 @@
 //! bookends' edges and at 03:00 (`next_deadline`).
 
 pub mod diary;
+pub mod export;
 pub mod garden;
 pub mod insights;
 pub mod ledger;
@@ -229,6 +230,29 @@ impl Wellness {
             days: self.ledger.clone(),
             bag: self.bag.clone(),
         })
+    }
+
+    /// The history as CSV (D9), what the user wrote only if asked.
+    pub fn csv(&self, include_text: bool) -> String {
+        export::csv(&self.ledger, include_text)
+    }
+
+    /// Days with anything recorded, for the delete confirmation.
+    pub fn days_kept(&self) -> u32 {
+        self.ledger.days().filter(|(_, d)| d.has_data()).count() as u32
+    }
+
+    /// "Delete wellness history" (D10, after the shell's confirmation): every
+    /// day goes, today's counting starts again from now. Turning wellness off
+    /// never calls this.
+    pub fn clear(&mut self, now: u64) -> bool {
+        let had = !self.ledger.is_empty();
+        self.ledger.clear();
+        if self.screen_since.is_some() {
+            self.screen_since = Some(now);
+            self.stretch_since = Some(now);
+        }
+        had
     }
 
     pub fn enabled(&self) -> bool {

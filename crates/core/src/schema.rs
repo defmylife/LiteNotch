@@ -18,6 +18,7 @@ use crate::clipboard::ClipKind;
 use crate::day::{DayIcons, HomeCard};
 use crate::notify::Priority;
 use crate::pomodoro::{Phase, RunState};
+use crate::state::ExportKind;
 use crate::state::{
     ActivityKind, ClosedNotch, Command, Core, Input, Material, NotchStyle, PeekKind, Settings,
     Shrink, Tab, ThemeChoice, SOUNDS,
@@ -142,6 +143,7 @@ pub fn schema() -> Value {
             "wellness_theme": variants!(Theme: Control, Premeditatio, EveningReview, MementoMori, AmorFati,
                 ViewFromAbove, Gratitude, People),
             "insight_kind": variants!(InsightKind: Suggestion, Noticed),
+            "export_kind": variants!(ExportKind: Wellness, Analytics),
         },
     })
 }

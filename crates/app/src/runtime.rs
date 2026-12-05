@@ -694,6 +694,40 @@ impl Loop {
         );
     }
 
+    /// Writes an export to the file the user chose (owner-only: it can hold
+    /// what they wrote) and says how it went.
+    fn write_export(&mut self, path: &str, contents: &str) {
+        use std::io::Write;
+        use std::os::unix::fs::OpenOptionsExt;
+        let name = std::path::Path::new(path)
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let written = std::fs::OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(true)
+            .mode(0o600)
+            .open(path)
+            .and_then(|mut f| f.write_all(contents.as_bytes()));
+        let (title, body, priority) = match written {
+            Ok(()) => ("Exported".to_string(), name, Priority::Normal),
+            Err(e) => (format!("{name} not saved"), e.to_string(), Priority::High),
+        };
+        let now = self.clock.now_ms();
+        self.apply(
+            Input::OwnNotify(NotificationInput {
+                source: "litenotch".into(),
+                title,
+                body,
+                priority,
+                group: Some("export".into()),
+                ttl_secs: None,
+            }),
+            now,
+        );
+    }
+
     /// Says once, at start, that other copies of LiteNotch are registered
     /// with Claude Code; Settings › Agents removes them.
     fn warn_about_other_copies(&mut self, now: u64) {
@@ -776,6 +810,7 @@ impl Loop {
                 Effect::WriteClipboardRich { text, path } => {
                     self.ports.write_clipboard_rich(&text, &path)
                 }
+                Effect::WriteFile { path, contents } => self.write_export(&path, &contents),
                 Effect::SleepDisplay => self.ports.sleep_display(),
                 Effect::PlaySound(name) => self.ports.play_sound(name),
                 Effect::MediaCommand(command) => self.ports.media_command(command.code()),
@@ -2013,6 +2048,36 @@ mod tests {
             .as_str()
             .unwrap()
             .starts_with("150 tokens today in 1 project"));
+    }
+
+    #[test]
+    fn an_export_writes_the_chosen_file_owner_only() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = crate::store::temp_dir("rt-export");
+        let h = Harness::start_in(dir.clone(), FakeOs::default());
+        h.send(&json!({"cmd":"tab_opened","tab":"home"}).to_string());
+        let file = dir.join("counts.csv");
+        h.send(
+            &json!({"cmd":"export_csv","kind":"analytics","path":file.to_str().unwrap()})
+                .to_string(),
+        );
+        h.views.wait("exported", |_| file.exists());
+        drop(h);
+        let text = std::fs::read_to_string(&file).unwrap();
+        assert!(text.starts_with("date,feature,count\r\n"), "{text}");
+        assert!(text.contains(",tab_home,1\r\n"), "{text}");
+        let mode = std::fs::metadata(&file).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode, 0o600);
+        // A path that is not a .csv file is never written.
+        let h = Harness::start_in(dir.clone(), FakeOs::default());
+        let other = dir.join("notes.txt");
+        h.send(
+            &json!({"cmd":"export_csv","kind":"analytics","path":other.to_str().unwrap()})
+                .to_string(),
+        );
+        h.send(&json!({"cmd":"refresh"}).to_string());
+        drop(h);
+        assert!(!other.exists());
     }
 
     #[test]

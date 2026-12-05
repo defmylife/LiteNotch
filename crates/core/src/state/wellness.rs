@@ -3,7 +3,7 @@
 
 use crate::wellness::DecisionKind;
 
-use super::{Command, Core, Decision, Effect};
+use super::{export_path_ok, Command, Core, Decision, Effect, ExportKind};
 
 impl Core {
     /// What the user's choice on a pending request counts as (D3): a plan's
@@ -54,6 +54,21 @@ impl Core {
             Command::WellnessCopyDiary => {
                 if let Some(md) = w.diary(now, off) {
                     fx.push(Effect::WriteClipboard(md));
+                }
+                false
+            }
+            Command::WellnessClear => w.clear(now),
+            Command::ExportCsv {
+                kind,
+                path,
+                include_text,
+            } => {
+                if export_path_ok(&path) {
+                    let contents = match kind {
+                        ExportKind::Wellness => w.csv(include_text),
+                        ExportKind::Analytics => self.analytics.csv(),
+                    };
+                    fx.push(Effect::WriteFile { path, contents });
                 }
                 false
             }
@@ -380,5 +395,99 @@ mod tests {
         ] {
             assert_eq!(serde_json::from_value::<Command>(json).unwrap(), want);
         }
+    }
+
+    #[test]
+    fn export_writes_only_a_csv_path_and_text_only_when_asked() {
+        let mut c = on();
+        cmd(
+            &mut c,
+            Command::WellnessIntention {
+                text: "calm".into(),
+            },
+            T0,
+        );
+        let export = |c: &mut Core, path: &str, include_text: bool| {
+            cmd(
+                c,
+                Command::ExportCsv {
+                    kind: ExportKind::Wellness,
+                    path: path.into(),
+                    include_text,
+                },
+                T0,
+            )
+        };
+        match export(&mut c, "/Users/me/Wellness.CSV", false).as_slice() {
+            [Effect::WriteFile { path, contents }] => {
+                assert_eq!(path, "/Users/me/Wellness.CSV");
+                assert!(contents.starts_with("date,screen_minutes"));
+                assert!(!contents.contains("calm"));
+            }
+            other => panic!("expected one write, got {other:?}"),
+        }
+        match export(&mut c, "/tmp/w.csv", true).as_slice() {
+            [Effect::WriteFile { contents, .. }] => assert!(contents.contains(",calm,")),
+            other => panic!("expected one write, got {other:?}"),
+        }
+        for bad in [
+            "w.csv",
+            "/tmp/w.txt",
+            "/tmp/../etc/w.csv",
+            "/tmp/a\0.csv",
+            "",
+        ] {
+            assert!(export(&mut c, bad, false).is_empty(), "{bad:?} is refused");
+        }
+        assert!(!export_path_ok(&format!("/{}.csv", "a".repeat(1100))));
+        match cmd(
+            &mut c,
+            Command::ExportCsv {
+                kind: ExportKind::Analytics,
+                path: "/tmp/a.csv".into(),
+                include_text: true,
+            },
+            T0,
+        )
+        .as_slice()
+        {
+            [Effect::WriteFile { contents, .. }] => {
+                assert!(contents.starts_with("date,feature,count\r\n"))
+            }
+            other => panic!("expected one write, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn turning_wellness_off_keeps_the_history_and_only_delete_clears_it() {
+        let mut c = on();
+        cmd(
+            &mut c,
+            Command::WellnessIntention {
+                text: "calm".into(),
+            },
+            T0,
+        );
+        assert_eq!(c.view(T0).wellness_kept, 1);
+        let mut s = c.settings().clone();
+        s.wellness.enabled = false;
+        cmd(
+            &mut c,
+            Command::SetSettings {
+                settings: Box::new(s),
+            },
+            T0 + 1000,
+        );
+        let v = c.view(T0 + 1000);
+        assert!(v.wellness.is_none());
+        assert_eq!(v.wellness_kept, 1, "off is not delete (D10)");
+        assert!(c.persisted().wellness.is_some());
+        c.take_dirty();
+        cmd(&mut c, Command::WellnessClear, T0 + 2000);
+        assert!(c.take_dirty());
+        assert_eq!(c.view(T0 + 2000).wellness_kept, 0);
+        assert!(c.persisted().wellness.is_none(), "nothing left to write");
+        let json = serde_json::to_value(c.view(T0 + 2000)).unwrap();
+        assert!(json.get("wellness_kept").is_none(), "left out at 0");
     }
 }

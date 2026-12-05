@@ -12,6 +12,7 @@ pub mod caffeine;
 pub mod calendar;
 pub mod clipboard;
 pub mod countdown;
+pub mod csv;
 pub mod day;
 pub mod ipc;
 pub mod media;

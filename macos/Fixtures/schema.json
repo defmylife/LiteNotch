@@ -53,6 +53,10 @@
       "sun",
       "tree"
     ],
+    "export_kind": [
+      "wellness",
+      "analytics"
+    ],
     "gauge_colors": [
       "accent",
       "usage"

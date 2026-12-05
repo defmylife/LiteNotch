@@ -266,6 +266,29 @@ impl Analytics {
     pub fn clear(&mut self) {
         self.data = PersistedAnalytics::default();
     }
+
+    /// Days with anything counted, for the delete confirmation.
+    pub fn days_kept(&self) -> u32 {
+        self.data.days.values().filter(|c| !c.is_empty()).count() as u32
+    }
+
+    /// Every stored count as CSV, one `date,feature,count` row each, oldest
+    /// day first. For the user's own Export (a file they choose); it does
+    /// not touch `exported_through`, which belongs to the upload.
+    pub fn csv(&self) -> String {
+        let mut out = crate::csv::row(&["date", "feature", "count"]);
+        for (day, counts) in &self.data.days {
+            let date = crate::csv::date(*day);
+            for (name, n) in counts {
+                out.push_str(&crate::csv::row(&[
+                    date.as_str(),
+                    name.as_str(),
+                    &n.to_string(),
+                ]));
+            }
+        }
+        out
+    }
 }
 
 #[cfg(test)]
@@ -290,6 +313,28 @@ mod tests {
         assert!(!cfg.share);
         let parsed: AnalyticsConfig = serde_json::from_str("{}").unwrap();
         assert_eq!(parsed, cfg);
+    }
+
+    #[test]
+    fn csv_lists_every_count_oldest_day_first() {
+        let mut a = on();
+        assert_eq!(a.csv(), "date,feature,count\r\n");
+        assert_eq!(a.days_kept(), 0);
+        a.record(Feature::TabHome, 20_774);
+        a.record(Feature::ClipboardCopy, 20_773);
+        a.record(Feature::ClipboardCopy, 20_773);
+        let mut b = sharing();
+        b.record(Feature::TabHome, 20_774);
+        assert_eq!(
+            a.csv(),
+            "date,feature,count\r\n2026-11-16,clipboard_copy,2\r\n2026-11-17,tab_home,1\r\n"
+        );
+        assert_eq!(a.days_kept(), 2);
+        assert_eq!(
+            a.to_persisted().exported_through,
+            None,
+            "export is not the upload"
+        );
     }
 
     #[test]

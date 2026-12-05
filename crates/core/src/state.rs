@@ -597,6 +597,40 @@ pub enum Command {
     },
     /// "Copy for Notion": today as Markdown on the pasteboard.
     WellnessCopyDiary,
+    /// "Delete wellness history", sent only after the shell's confirmation
+    /// (D10). Turning wellness off keeps the history.
+    WellnessClear,
+    /// Export as CSV to `path`, a file the user chose in the shell's save
+    /// panel (D9). `include_text` adds what the user wrote (wellness only).
+    ExportCsv {
+        kind: ExportKind,
+        path: String,
+        #[serde(default)]
+        include_text: bool,
+    },
+}
+
+fn is_zero(n: &u32) -> bool {
+    *n == 0
+}
+
+/// What `Command::ExportCsv` writes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ExportKind {
+    Wellness,
+    Analytics,
+}
+
+/// A path the export may write: absolute, a `.csv` file, no `..` and no
+/// NUL. It comes from the shell's save panel; this only keeps a malformed
+/// command from writing anywhere else.
+pub fn export_path_ok(path: &str) -> bool {
+    path.len() <= 1024
+        && path.starts_with('/')
+        && path.to_ascii_lowercase().ends_with(".csv")
+        && !path.contains('\0')
+        && !path.split('/').any(|part| part == "..")
 }
 
 /// A clock jump this long, with the lid shut and closed-lid mode on, means
@@ -685,6 +719,11 @@ pub enum Effect {
     MediaCommand(MediaCommand),
     /// Answer the hook CLI waiting on this request.
     Resolve(Resolved),
+    /// Write this text to a file the user chose (an export, D9).
+    WriteFile {
+        path: String,
+        contents: String,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -903,6 +942,10 @@ pub struct ViewModel {
     /// on; left out otherwise.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wellness: Option<WellnessView>,
+    /// Days of wellness history kept, on or off, for "Delete wellness
+    /// history" and its confirmation; left out at 0.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub wellness_kept: u32,
     /// Colours picked from the screen, newest first.
     pub colors: Vec<String>,
     pub analytics: Vec<FeatureCount>,
@@ -1683,7 +1726,9 @@ impl Core {
             | Command::WellnessReview { .. }
             | Command::WellnessPromptNext
             | Command::WellnessSkip { .. }
-            | Command::WellnessCopyDiary => self.wellness_command(cmd, now, fx),
+            | Command::WellnessCopyDiary
+            | Command::WellnessClear
+            | Command::ExportCsv { .. } => self.wellness_command(cmd, now, fx),
             Command::TabOpened { tab } => self.count(
                 match tab {
                     Tab::Home => Feature::TabHome,
@@ -2342,6 +2387,7 @@ impl Core {
             wellness: self
                 .wellness
                 .view(now, self.utc_offset_secs, &self.settings.day),
+            wellness_kept: self.wellness.days_kept(),
             colors: self.colors.clone(),
             analytics: self
                 .analytics

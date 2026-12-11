@@ -105,16 +105,18 @@ struct HomeTab: View {
             }
             .padding(.horizontal, 14)
             .padding(.vertical, count == 1 ? 10 : 4)
-            // Alone it is half the height; with more rows each gets 40 pt.
+            // Alone it is half the height; with more rows each gets 36 pt.
             .frame(maxWidth: .infinity, maxHeight: count == 1 ? .infinity : nil)
-            .frame(height: count == 1 ? nil : CGFloat(count) * 40 + 8)
+            .frame(height: count == 1 ? nil : CGFloat(count) * 36 + 8)
             .module()
             HStack(spacing: ModuleGrid.gap) {
                 agentsRow
                     .padding(12)
+                    .frame(width: ModuleGrid.width(1))
                     .module()
                 inboxRow
                     .padding(12)
+                    .frame(width: ModuleGrid.width(1))
                     .module()
             }
             .frame(maxHeight: .infinity)
@@ -461,7 +463,8 @@ struct HomeTab: View {
         } trailing: {
             if let limit = detail.limit {
                 Text(verbatim: limit)
-                    .nfont(.caption).monospacedDigit().foregroundStyle(NT.text3).lineLimit(1).fixedSize()
+                    .nfont(.caption).monospacedDigit().foregroundStyle(NT.text3).lineLimit(1)
+                    .minimumScaleFactor(0.8)
                     .help("Share of the 5-hour usage limit used")
             }
             Chevron()
@@ -483,7 +486,7 @@ struct HomeTab: View {
         } trailing: {
             if let n = latest {
                 Text(verbatim: Format.relative(from: n.createdMs, nowMs: now))
-                    .nfont(.caption).foregroundStyle(NT.text3).lineLimit(1).fixedSize()
+                    .nfont(.caption).foregroundStyle(NT.text3).lineLimit(1)
             }
             if vm.inbox.unread > 0 {
                 Text(verbatim: vm.inbox.unread > 9 ? "9+" : "\(vm.inbox.unread)")
@@ -515,8 +518,8 @@ private struct HomeRow<Lines: View, Trailing: View>: View {
     let tint: Color
     /// Drawn instead of `symbol`: day progress with the plant chosen.
     var plant: GrowthStage? = nil
-    /// A one-column card (1 x 1): the icon and what is on the right above,
-    /// the two lines below, so they are not squeezed into a narrow row.
+    /// A one-column card (1 x 1): the icon above, then the two lines, then
+    /// what a row has on its right, so nothing is squeezed into a narrow row.
     var tile = false
     @ViewBuilder var lines: Lines
     @ViewBuilder var trailing: Trailing
@@ -524,14 +527,15 @@ private struct HomeRow<Lines: View, Trailing: View>: View {
     var body: some View {
         if tile {
             VStack(alignment: .leading, spacing: 0) {
-                HStack(spacing: 6) {
-                    icon
-                    Spacer(minLength: 0)
-                    trailing
-                }
-                Spacer(minLength: 6)
+                icon
+                Spacer(minLength: 4)
                 VStack(alignment: .leading, spacing: 1) { lines }
                     .frame(maxWidth: .infinity, alignment: .leading)
+                HStack(spacing: 4) {
+                    trailing
+                    Spacer(minLength: 0)
+                }
+                .padding(.top, 2)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .contentShape(Rectangle())

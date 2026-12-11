@@ -9,6 +9,12 @@ struct HomeTab: View {
 
     private var icons: DayIcons { vm.settings.day.icons }
 
+    /// The dashboard lays out its own floating cards; the welcome and the
+    /// wellness numbers sit on one card like any other tab.
+    static func floatsOwnCards(_ vm: ViewModel, _ model: PanelState) -> Bool {
+        !model.welcome && !(model.wellnessAnalytics && vm.wellness != nil)
+    }
+
     var body: some View {
         if model.welcome {
             WelcomeCard { model.app?.dismissWelcome() }
@@ -22,13 +28,15 @@ struct HomeTab: View {
     private var dashboard: some View {
         HomeCardTimeline(vm: vm, held: model.homeCardHeld) { shown in
             let wide = WellnessLayout.wideCard(shown, vm)
-            HStack(alignment: .top, spacing: 12) {
+            HStack(alignment: .top, spacing: ModuleGrid.gap) {
                 ZStack {
                     bigCard(shown)
                         .id(shown)
                         .transition(.push(from: model.homeCardForward ? .bottom : .top))
                 }
-                .frame(width: wide ?? 236)
+                // 2 x 2 of the four columns; a wellness page keeps its
+                // mockup's width.
+                .frame(width: wide ?? ModuleGrid.width(2))
                 .clipped()
                 // Outside the sliding card, so the dots stay put.
                 .modifier(
@@ -50,7 +58,7 @@ struct HomeTab: View {
     /// belong to the big one.
     @ViewBuilder private func wellnessSide(_ shown: HomeCardShown, _ w: WellnessView) -> some View {
         let now = nowMs(Date(), offset: offset)
-        VStack(spacing: 12) {
+        VStack(spacing: ModuleGrid.gap) {
             switch shown {
             case .reflect where w.today.bookend == .evening:
                 PlainlyCard(wellness: w, nowMs: now)
@@ -75,23 +83,41 @@ struct HomeTab: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 
-    /// One list, not three cards: the big card is the only container on
-    /// this screen.
+    /// Floating cards beside the big one (2 x 2): the timer across two
+    /// columns (2 x 1), with the calendar and the day under it when they
+    /// are on, then agents and inbox one column each (1 x 1). The same
+    /// rows as before, only on cards of their own.
     private func rows(_ shown: HomeCardShown) -> some View {
-        VStack(spacing: 0) {
-            timerRow
-            Hairline()
-            if vm.settings.calendar.enabled {
-                calendarRow
-                Hairline()
+        let calendar = vm.settings.calendar.enabled
+        let day = shown == .day ? nil : vm.day
+        let count = 1 + (calendar ? 1 : 0) + (day == nil ? 0 : 1)
+        return VStack(spacing: ModuleGrid.gap) {
+            VStack(spacing: 0) {
+                timerRow
+                if calendar {
+                    Hairline()
+                    calendarRow
+                }
+                if let day {
+                    Hairline()
+                    dayRow(day)
+                }
             }
-            if let day = vm.day, shown != .day {
-                dayRow(day)
-                Hairline()
+            .padding(.horizontal, 14)
+            .padding(.vertical, count == 1 ? 10 : 4)
+            // Alone it is half the height; with more rows each gets 40 pt.
+            .frame(maxWidth: .infinity, maxHeight: count == 1 ? .infinity : nil)
+            .frame(height: count == 1 ? nil : CGFloat(count) * 40 + 8)
+            .module()
+            HStack(spacing: ModuleGrid.gap) {
+                agentsRow
+                    .padding(12)
+                    .module()
+                inboxRow
+                    .padding(12)
+                    .module()
             }
-            agentsRow
-            Hairline()
-            inboxRow
+            .frame(maxHeight: .infinity)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
@@ -140,7 +166,7 @@ struct HomeTab: View {
             let sky = icons == .sun ? SkyPhase.at(startMs: d.startMs, endMs: d.endMs, nowMs: now) : nil
             let ink1 = sky == nil ? NT.text1 : Color.white
             let ink2 = sky == nil ? NT.text2 : Color.white.opacity(0.85)
-            Card(padding: 12, expand: true) {
+            Card(padding: 12, expand: true, surface: sky == nil) {
                 VStack(spacing: 6) {
                     Spacer(minLength: 0)
                     DayGlyph(
@@ -164,7 +190,7 @@ struct HomeTab: View {
             .background {
                 if let sky {
                     DaySky(phase: sky)
-                        .clipShape(RoundedRectangle(cornerRadius: NT.radiusContainer, style: .continuous))
+                        .clipShape(RoundedRectangle(cornerRadius: ModuleGrid.radius, style: .continuous))
                 }
             }
         }
@@ -427,7 +453,7 @@ struct HomeTab: View {
         // Before an agent is connected "No active sessions · 0 tokens" read
         // as if one already were; say what the row is for instead.
         let unconnected = vm.agents.sessions.isEmpty && !AgentsText.anyConnected(vm.agents)
-        return HomeRow(symbol: "terminal", tint: waiting ? NT.accent : NT.text2) {
+        return HomeRow(symbol: "terminal", tint: waiting ? NT.accent : NT.text2, tile: true) {
             VText(unconnected ? "No coding agent yet" : Format.agentsHeadline(vm.agents.sessions))
                 .nfont(.emphasis).foregroundStyle(unconnected ? NT.text2 : NT.text1).lineLimit(1)
             Text(verbatim: unconnected ? "Click to connect Claude Code, Codex\u{2026}" : detail.tokens)
@@ -446,7 +472,7 @@ struct HomeTab: View {
     private var inboxRow: some View {
         let latest = vm.inbox.banner ?? vm.inbox.history.first
         let now = nowMs(Date(), offset: offset)
-        return HomeRow(symbol: "bell", tint: vm.inbox.unread > 0 ? NT.accent : NT.text2) {
+        return HomeRow(symbol: "bell", tint: vm.inbox.unread > 0 ? NT.accent : NT.text2, tile: true) {
             if let n = latest {
                 VText(n.title).nfont(.emphasis).foregroundStyle(NT.text1).lineLimit(1)
                 VText(Format.sourceTag(n.source) ?? "LiteNotch").nfont(.caption).foregroundStyle(NT.text2).lineLimit(1)
@@ -489,25 +515,44 @@ private struct HomeRow<Lines: View, Trailing: View>: View {
     let tint: Color
     /// Drawn instead of `symbol`: day progress with the plant chosen.
     var plant: GrowthStage? = nil
+    /// A one-column card (1 x 1): the icon and what is on the right above,
+    /// the two lines below, so they are not squeezed into a narrow row.
+    var tile = false
     @ViewBuilder var lines: Lines
     @ViewBuilder var trailing: Trailing
 
     var body: some View {
-        HStack(spacing: 10) {
-            Group {
-                if let plant {
-                    GrowthIcon(stage: plant, size: 16, color: tint)
-                } else {
-                    Image(systemName: symbol).glyph(NGlyph.regular).foregroundStyle(tint)
+        if tile {
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(spacing: 6) {
+                    icon
+                    Spacer(minLength: 0)
+                    trailing
                 }
+                Spacer(minLength: 6)
+                VStack(alignment: .leading, spacing: 1) { lines }
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .frame(width: 22)
-            VStack(alignment: .leading, spacing: 1) { lines }
-                .frame(maxWidth: .infinity, alignment: .leading)
-            trailing
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .contentShape(Rectangle())
+        } else {
+            HStack(spacing: 10) {
+                icon.frame(width: 22)
+                VStack(alignment: .leading, spacing: 1) { lines }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                trailing
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .rowHover()
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .rowHover()
+    }
+
+    @ViewBuilder private var icon: some View {
+        if let plant {
+            GrowthIcon(stage: plant, size: 16, color: tint)
+        } else {
+            Image(systemName: symbol).glyph(NGlyph.regular).foregroundStyle(tint)
+        }
     }
 }
 

@@ -76,7 +76,19 @@ public struct NotchRootView: View {
             if appearance.drawsGlass(approvalPending: approvalPending) {
                 shape.fill(appearance.closedFollowsTheme(hardwareNotch: model.hasNotch) ? NT.panel : Color.black)
                     .opacity(mode == .expanded || glassClosed ? 0 : 1)
-                if mode == .expanded || glassClosed {
+                if mode == .expanded {
+                    // Floating cards (this fork): open, the panel has no
+                    // background; each card is glass of its own.
+                    PanelFill(shape: shape, glass: true, floating: true).transition(.opacity)
+                    if model.hasNotch && !layout.island {
+                        // The band beside the camera stays black and joins
+                        // the housing; the tab bar's pills sit on it.
+                        NotchShape(topRadius: ear, bottomRadius: 16)
+                            .fill(Color.black)
+                            .frame(height: top + model.notch.height)
+                            .transition(.opacity)
+                    }
+                } else if glassClosed {
                     PanelFill(shape: shape, glass: true).transition(.opacity)
                 }
             } else {
@@ -130,10 +142,14 @@ public struct NotchRootView: View {
                     .transition(.opacity)
                 }
             case .expanded:
-                ExpandedView(model: model, ear: ear)
-                    .environment(\.requestKeyboard, { [weak model] on in model?.requestKeyboard(on) })
-                    .padding(.top, top)
-                    .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.96, anchor: .top)))
+                let glassCards = appearance.drawsGlass(approvalPending: approvalPending)
+                ModuleContainer(glass: glassCards) {
+                    ExpandedView(model: model, ear: ear)
+                }
+                .environment(\.panelGlass, glassCards)
+                .environment(\.requestKeyboard, { [weak model] on in model?.requestKeyboard(on) })
+                .padding(.top, top)
+                .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.96, anchor: .top)))
             }
         }
         .environment(\.colorScheme, scheme)
@@ -888,9 +904,11 @@ struct ExpandedView: View {
                     }
                     .id(model.tab)
                     .transition(.opacity)
-                    .padding(.horizontal, ear + 14)
-                    .padding(.top, 8)
-                    .padding(.bottom, 20)
+                    .modifier(
+                        TabSurface(
+                            ear: ear,
+                            onCard: !(model.tab == .home && HomeTab.floatsOwnCards(vm, model)))
+                    )
                     .overlay {
                         if let q = model.deleteConfirm {
                             DeleteConfirmCard(
@@ -905,6 +923,33 @@ struct ExpandedView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: model.tab)
+    }
+}
+
+/// Where a tab sits. Home's dashboard lays out its own floating cards;
+/// every other tab sits on one floating card with the same room inside it
+/// as before (24 pt each side, 8 above, 20 below; `OverflowTests`).
+private struct TabSurface: ViewModifier {
+    let ear: CGFloat
+    let onCard: Bool
+
+    func body(content: Content) -> some View {
+        if onCard {
+            content
+                .padding(.horizontal, 10)
+                .padding(.top, 4)
+                .padding(.bottom, 10)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                .module(radius: ModuleGrid.tabRadius)
+                .padding(.horizontal, ear + 4)
+                .padding(.top, 4)
+                .padding(.bottom, 10)
+        } else {
+            content
+                .padding(.horizontal, ear + 14)
+                .padding(.top, 8)
+                .padding(.bottom, 20)
+        }
     }
 }
 
@@ -961,15 +1006,30 @@ struct TabBar: View {
     static let left: [Tab] = [.home, .music, .timer, .clipboard, .agents]
     static func right(calendar: Bool) -> [Tab] { calendar ? [.calendar, .inbox, .settings] : [.inbox, .settings] }
     private var right: [Tab] { Self.right(calendar: model.view?.settings.calendar.enabled ?? false) }
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.panelGlass) private var glass
+    /// The pills sit on the black band (`NotchRootView`).
+    private var onBand: Bool { glass && model.hasNotch && !model.layout.island }
 
     var body: some View {
         HStack(spacing: 2) {
-            ForEach(Self.left, id: \.self) { tabButton($0) }
+            // Two floating pills, the pages and the switches.
+            HStack(spacing: 2) {
+                ForEach(Self.left, id: \.self) { tabButton($0) }
+            }
+            .padding(3)
+            .modulePill()
             Spacer(minLength: model.layout.island ? 0 : model.notch.width + 24)
-            keepAwakeButton
-            ForEach(right, id: \.self) { tabButton($0) }
+            HStack(spacing: 2) {
+                keepAwakeButton
+                ForEach(right, id: \.self) { tabButton($0) }
+            }
+            .padding(3)
+            .modulePill()
         }
-        .padding(.horizontal, ear + 14)
+        // On the black band beside a camera housing the icons are light.
+        .environment(\.colorScheme, onBand ? .dark : scheme)
+        .padding(.horizontal, ear + 11)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         // The strip itself (not its buttons) closes the panel on a click,
         // the counterpart of clicking the closed notch to open it.

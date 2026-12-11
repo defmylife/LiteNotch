@@ -113,6 +113,7 @@ struct BodyCard: View {
     let gauges: BodyView
     let show: BodyShow
     let send: (ShellCommand) -> Void
+    @Environment(\.inModule) private var nested
 
     var body: some View {
         let columns: [(BodyKind, GaugeView)] = [
@@ -121,7 +122,7 @@ struct BodyCard: View {
         ].compactMap { $0 }
         // Water alone, or stretch alone when water is off.
         let shown = columns.isEmpty ? gauges.stretch.map { [(BodyKind.stretch, $0)] } ?? [] : columns
-        HStack(spacing: 6) {
+        HStack(spacing: nested ? 6 : ModuleGrid.gap) {
             ForEach(shown, id: \.0.title) { kind, gauge in
                 GaugeColumn(kind: kind, gauge: gauge, wide: shown.count == 1, send: send)
             }
@@ -141,10 +142,14 @@ private struct GaugeColumn: View {
     /// Stretch taps in a row, for "+2", "+3" …
     @State private var combo = 0
     @State private var comboAt = Date.distantPast
+    @Environment(\.inModule) private var nested
+
+    /// A floating card's corners, or a card's inside another card.
+    private var radius: CGFloat { nested ? NT.radiusContainer : ModuleGrid.radius }
 
     var body: some View {
         ZStack {
-            Liquid(gauge: gauge, color: kind.color, scheme: scheme, animated: !reduceMotion)
+            Liquid(gauge: gauge, color: kind.color, scheme: scheme, animated: !reduceMotion, radius: radius)
             EverySecond(interval: BodyMath.redrawSecs(gauge)) { now in
                 VStack(spacing: wide ? 6 : 4) {
                     Spacer(minLength: 0)
@@ -177,11 +182,12 @@ private struct GaugeColumn: View {
                 .padding(.bottom, 10)
             }
         }
-        .clipShape(RoundedRectangle(cornerRadius: NT.radiusContainer, style: .continuous))
-        .background(NT.fill, in: RoundedRectangle(cornerRadius: NT.radiusContainer, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
+        // Each tank floats as a card of its own (`module()`).
+        .module(radius: radius)
         // A click anywhere on the tank counts like its button: a near miss
         // used to open Settings instead.
-        .contentShape(RoundedRectangle(cornerRadius: NT.radiusContainer, style: .continuous))
+        .contentShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
         .onTapGesture { send(kind.command) }
         .onChange(of: gauge.lastMs) { _, _ in
             guard let label = gauge.lastLabel else { return }
@@ -234,6 +240,7 @@ private struct Liquid: View {
     let color: NSColor
     let scheme: ColorScheme
     let animated: Bool
+    var radius: CGFloat = NT.radiusContainer
     @Environment(\.isSnapshot) private var snapshot
     @Environment(\.clockOffsetMs) private var offset
 
@@ -253,7 +260,7 @@ private struct Liquid: View {
             LiquidLayer(
                 gauge: gauge, nowMs: now,
                 color: color.resolved(dark: scheme == .dark),
-                animated: animated
+                animated: animated, radius: radius
             )
             .accessibilityHidden(true)
         }
@@ -265,10 +272,13 @@ private struct LiquidLayer: NSViewRepresentable {
     let nowMs: Int
     let color: CGColor
     let animated: Bool
+    let radius: CGFloat
 
     func makeNSView(context: Context) -> LiquidNSView { LiquidNSView(frame: .zero) }
 
     func updateNSView(_ view: LiquidNSView, context: Context) {
+        // The tank's corners: a floating card's, or a card's in a card.
+        if view.layer?.cornerRadius != radius { view.layer?.cornerRadius = radius }
         view.configure(gauge: gauge, nowMs: nowMs, color: color, animated: animated)
     }
 }

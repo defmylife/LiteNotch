@@ -839,17 +839,24 @@ struct SectionLabel: View {
     }
 }
 
-/// The primary block of a screen. Only one per screen: everything else
-/// sits on the panel as rows.
+/// A block of a screen. On Home it floats as a card of its own
+/// (`module()`, glass or solid); inside a tab's card it is the plain fill.
 struct Card<Content: View>: View {
     var padding: CGFloat = 12
     var expand = false
+    /// False when the caller draws the card's own background (the day's sky).
+    var surface = true
     @ViewBuilder var content: Content
     var body: some View {
-        content
+        let block =
+            content
             .frame(maxWidth: .infinity, maxHeight: expand ? .infinity : nil)
             .padding(padding)
-            .background(NT.fill, in: RoundedRectangle(cornerRadius: NT.radiusContainer, style: .continuous))
+        if surface {
+            block.module()
+        } else {
+            block
+        }
     }
 }
 

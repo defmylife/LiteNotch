@@ -44,10 +44,17 @@ public enum GlassSupport {
 struct PanelFill<S: Shape>: View {
     let shape: S
     let glass: Bool
+    /// The open panel with floating cards (`Module.swift`): no glass of its
+    /// own, only the fill that keeps clicks and scrolls between the cards.
+    var floating = false
 
     var body: some View {
         #if compiler(>=6.2)
-            if glass, #available(macOS 26, *) {
+            if glass && floating {
+                // Too faint to see; without it a scroll or click in a gap
+                // between cards reached the app behind (see below).
+                shape.fill(Color.black.opacity(0.01))
+            } else if glass, #available(macOS 26, *) {
                 // A static material: the window server samples and refracts
                 // what is behind it, and SwiftUI does not re-render when that
                 // changes. Glass over moving content (video) still costs GPU

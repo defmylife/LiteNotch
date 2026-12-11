@@ -6,6 +6,8 @@ struct HomeTab: View {
     let vm: ViewModel
     @ObservedObject var model: PanelState
     @Environment(\.clockOffsetMs) private var offset
+    /// Island: floating cards. Attached: the one list as before.
+    @Environment(\.floatingCards) private var floating
 
     private var icons: DayIcons { vm.settings.day.icons }
 
@@ -28,7 +30,7 @@ struct HomeTab: View {
     private var dashboard: some View {
         HomeCardTimeline(vm: vm, held: model.homeCardHeld) { shown in
             let wide = WellnessLayout.wideCard(shown, vm)
-            HStack(alignment: .top, spacing: ModuleGrid.gap) {
+            HStack(alignment: .top, spacing: floating ? ModuleGrid.gap : 12) {
                 ZStack {
                     bigCard(shown)
                         .id(shown)
@@ -36,7 +38,7 @@ struct HomeTab: View {
                 }
                 // 2 x 2 of the four columns; a wellness page keeps its
                 // mockup's width.
-                .frame(width: wide ?? ModuleGrid.width(2))
+                .frame(width: wide ?? (floating ? ModuleGrid.width(2) : 236))
                 .clipped()
                 // Outside the sliding card, so the dots stay put.
                 .modifier(
@@ -58,7 +60,7 @@ struct HomeTab: View {
     /// belong to the big one.
     @ViewBuilder private func wellnessSide(_ shown: HomeCardShown, _ w: WellnessView) -> some View {
         let now = nowMs(Date(), offset: offset)
-        VStack(spacing: ModuleGrid.gap) {
+        VStack(spacing: floating ? ModuleGrid.gap : 12) {
             switch shown {
             case .reflect where w.today.bookend == .evening:
                 PlainlyCard(wellness: w, nowMs: now)
@@ -87,7 +89,36 @@ struct HomeTab: View {
     /// columns (2 x 1), with the calendar and the day under it when they
     /// are on, then agents and inbox one column each (1 x 1). The same
     /// rows as before, only on cards of their own.
-    private func rows(_ shown: HomeCardShown) -> some View {
+    @ViewBuilder private func rows(_ shown: HomeCardShown) -> some View {
+        if floating {
+            cards(shown)
+        } else {
+            list(shown)
+        }
+    }
+
+    /// Attached: one list, not three cards; the big card is the only
+    /// container on this screen (as upstream).
+    private func list(_ shown: HomeCardShown) -> some View {
+        VStack(spacing: 0) {
+            timerRow
+            Hairline()
+            if vm.settings.calendar.enabled {
+                calendarRow
+                Hairline()
+            }
+            if let day = vm.day, shown != .day {
+                dayRow(day)
+                Hairline()
+            }
+            agentsRow
+            Hairline()
+            inboxRow
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private func cards(_ shown: HomeCardShown) -> some View {
         let calendar = vm.settings.calendar.enabled
         let day = shown == .day ? nil : vm.day
         let count = 1 + (calendar ? 1 : 0) + (day == nil ? 0 : 1)
@@ -168,7 +199,7 @@ struct HomeTab: View {
             let sky = icons == .sun ? SkyPhase.at(startMs: d.startMs, endMs: d.endMs, nowMs: now) : nil
             let ink1 = sky == nil ? NT.text1 : Color.white
             let ink2 = sky == nil ? NT.text2 : Color.white.opacity(0.85)
-            Card(padding: 12, expand: true, surface: sky == nil) {
+            Card(padding: 12, expand: true, surface: !floating || sky == nil) {
                 VStack(spacing: 6) {
                     Spacer(minLength: 0)
                     DayGlyph(
@@ -192,7 +223,9 @@ struct HomeTab: View {
             .background {
                 if let sky {
                     DaySky(phase: sky)
-                        .clipShape(RoundedRectangle(cornerRadius: ModuleGrid.radius, style: .continuous))
+                        .clipShape(
+                            RoundedRectangle(
+                                cornerRadius: floating ? ModuleGrid.radius : NT.radiusContainer, style: .continuous))
                 }
             }
         }
@@ -455,7 +488,7 @@ struct HomeTab: View {
         // Before an agent is connected "No active sessions · 0 tokens" read
         // as if one already were; say what the row is for instead.
         let unconnected = vm.agents.sessions.isEmpty && !AgentsText.anyConnected(vm.agents)
-        return HomeRow(symbol: "terminal", tint: waiting ? NT.accent : NT.text2, tile: true) {
+        return HomeRow(symbol: "terminal", tint: waiting ? NT.accent : NT.text2, tile: floating) {
             VText(unconnected ? "No coding agent yet" : Format.agentsHeadline(vm.agents.sessions))
                 .nfont(.emphasis).foregroundStyle(unconnected ? NT.text2 : NT.text1).lineLimit(1)
             Text(verbatim: unconnected ? "Click to connect Claude Code, Codex\u{2026}" : detail.tokens)
@@ -464,7 +497,8 @@ struct HomeTab: View {
             if let limit = detail.limit {
                 Text(verbatim: limit)
                     .nfont(.caption).monospacedDigit().foregroundStyle(NT.text3).lineLimit(1)
-                    .minimumScaleFactor(0.8)
+                    .fixedSize(horizontal: !floating, vertical: !floating)
+                    .minimumScaleFactor(floating ? 0.8 : 1)
                     .help("Share of the 5-hour usage limit used")
             }
             Chevron()
@@ -475,7 +509,7 @@ struct HomeTab: View {
     private var inboxRow: some View {
         let latest = vm.inbox.banner ?? vm.inbox.history.first
         let now = nowMs(Date(), offset: offset)
-        return HomeRow(symbol: "bell", tint: vm.inbox.unread > 0 ? NT.accent : NT.text2, tile: true) {
+        return HomeRow(symbol: "bell", tint: vm.inbox.unread > 0 ? NT.accent : NT.text2, tile: floating) {
             if let n = latest {
                 VText(n.title).nfont(.emphasis).foregroundStyle(NT.text1).lineLimit(1)
                 VText(Format.sourceTag(n.source) ?? "LiteNotch").nfont(.caption).foregroundStyle(NT.text2).lineLimit(1)
@@ -487,6 +521,7 @@ struct HomeTab: View {
             if let n = latest {
                 Text(verbatim: Format.relative(from: n.createdMs, nowMs: now))
                     .nfont(.caption).foregroundStyle(NT.text3).lineLimit(1)
+                    .fixedSize(horizontal: !floating, vertical: !floating)
             }
             if vm.inbox.unread > 0 {
                 Text(verbatim: vm.inbox.unread > 9 ? "9+" : "\(vm.inbox.unread)")

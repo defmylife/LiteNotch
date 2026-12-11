@@ -113,7 +113,9 @@ struct BodyCard: View {
     let gauges: BodyView
     let show: BodyShow
     let send: (ShellCommand) -> Void
-    @Environment(\.inModule) private var nested
+    @Environment(\.inModule) private var inModule
+    @Environment(\.floatingCards) private var floating
+    private var nested: Bool { inModule || !floating }
 
     var body: some View {
         let columns: [(BodyKind, GaugeView)] = [
@@ -142,7 +144,9 @@ private struct GaugeColumn: View {
     /// Stretch taps in a row, for "+2", "+3" …
     @State private var combo = 0
     @State private var comboAt = Date.distantPast
-    @Environment(\.inModule) private var nested
+    @Environment(\.inModule) private var inModule
+    @Environment(\.floatingCards) private var floating
+    private var nested: Bool { inModule || !floating }
 
     /// A floating card's corners, or a card's inside another card.
     private var radius: CGFloat { nested ? NT.radiusContainer : ModuleGrid.radius }

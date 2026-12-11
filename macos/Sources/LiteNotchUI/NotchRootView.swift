@@ -76,20 +76,12 @@ public struct NotchRootView: View {
             if appearance.drawsGlass(approvalPending: approvalPending) {
                 shape.fill(appearance.closedFollowsTheme(hardwareNotch: model.hasNotch) ? NT.panel : Color.black)
                     .opacity(mode == .expanded || glassClosed ? 0 : 1)
-                if mode == .expanded {
-                    // Floating cards (this fork): open, the panel has no
-                    // background; each card is glass of its own.
-                    PanelFill(shape: shape, glass: true, floating: true).transition(.opacity)
-                    if model.hasNotch && !layout.island {
-                        // The band beside the camera stays black and joins
-                        // the housing; the tab bar's pills sit on it.
-                        NotchShape(topRadius: ear, bottomRadius: 16)
-                            .fill(Color.black)
-                            .frame(height: top + model.notch.height)
-                            .transition(.opacity)
-                    }
-                } else if glassClosed {
-                    PanelFill(shape: shape, glass: true).transition(.opacity)
+                if mode == .expanded || glassClosed {
+                    // Island, open: floating cards (this fork), the panel
+                    // has no glass of its own; each card is glass. Attached
+                    // keeps its one glass panel as before.
+                    PanelFill(shape: shape, glass: true, floating: mode == .expanded && layout.island)
+                        .transition(.opacity)
                 }
             } else {
                 shape.fill(mode == .expanded || appearance.closedFollowsTheme(hardwareNotch: model.hasNotch) ? NT.panel : Color.black)
@@ -143,10 +135,11 @@ public struct NotchRootView: View {
                 }
             case .expanded:
                 let glassCards = appearance.drawsGlass(approvalPending: approvalPending)
-                ModuleContainer(glass: glassCards) {
+                ModuleContainer(glass: glassCards && layout.island) {
                     ExpandedView(model: model, ear: ear)
                 }
                 .environment(\.panelGlass, glassCards)
+                .environment(\.floatingCards, layout.island)
                 .environment(\.requestKeyboard, { [weak model] on in model?.requestKeyboard(on) })
                 .padding(.top, top)
                 .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.96, anchor: .top)))
@@ -907,7 +900,8 @@ struct ExpandedView: View {
                     .modifier(
                         TabSurface(
                             ear: ear,
-                            onCard: !(model.tab == .home && HomeTab.floatsOwnCards(vm, model)))
+                            onCard: model.layout.island
+                                && !(model.tab == .home && HomeTab.floatsOwnCards(vm, model)))
                     )
                     .overlay {
                         if let q = model.deleteConfirm {
@@ -1006,12 +1000,32 @@ struct TabBar: View {
     static let left: [Tab] = [.home, .music, .timer, .clipboard, .agents]
     static func right(calendar: Bool) -> [Tab] { calendar ? [.calendar, .inbox, .settings] : [.inbox, .settings] }
     private var right: [Tab] { Self.right(calendar: model.view?.settings.calendar.enabled ?? false) }
-    @Environment(\.colorScheme) private var scheme
-    @Environment(\.panelGlass) private var glass
-    /// The pills sit on the black band (`NotchRootView`).
-    private var onBand: Bool { glass && model.hasNotch && !model.layout.island }
+    @Environment(\.floatingCards) private var floating
 
     var body: some View {
+        if floating {
+            pills
+        } else {
+            strip
+        }
+    }
+
+    /// Attached: the icons straight on the panel, as upstream.
+    private var strip: some View {
+        HStack(spacing: 2) {
+            ForEach(Self.left, id: \.self) { tabButton($0) }
+            Spacer(minLength: model.layout.island ? 0 : model.notch.width + 24)
+            keepAwakeButton
+            ForEach(right, id: \.self) { tabButton($0) }
+        }
+        .padding(.horizontal, ear + 14)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .contentShape(Rectangle())
+        .onTapGesture { model.stripClicked() }
+    }
+
+    /// Island: two floating pills, the pages and the switches.
+    private var pills: some View {
         HStack(spacing: 2) {
             // Two floating pills, the pages and the switches.
             HStack(spacing: 2) {
@@ -1027,8 +1041,6 @@ struct TabBar: View {
             .padding(3)
             .modulePill()
         }
-        // On the black band beside a camera housing the icons are light.
-        .environment(\.colorScheme, onBand ? .dark : scheme)
         .padding(.horizontal, ear + 11)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         // The strip itself (not its buttons) closes the panel on a click,

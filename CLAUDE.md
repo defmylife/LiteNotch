@@ -441,39 +441,46 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   activity, pair and the dot in all four, and for the Settings preview.
   The preview once sized the shape by one rule and laid the content out
   by another, which put the icons outside the capsule.
-  **Floating cards (this fork, Sea, Dec 2026; `Module.swift`):** the open
-  panel has no background of its own. Every block is a card of its own
-  (`module()`, continuous corners of 26 pt, 14 pt apart on a four-column
-  grid of the 552 pt content width): Home's big card is 2 x 2
-  (`ModuleGrid.width(2)`, 269 pt; a wellness page keeps its mockup width),
-  the timer is 2 x 1 with the calendar and day rows under it when they are
-  on (40 pt each), agents and inbox are 1 x 1 each (`HomeRow(tile:)`: icon
-  and what was on the right above, the two lines below; same content as
-  the rows were). Every other tab, and Home's welcome and wellness numbers,
-  sits on one card (`TabSurface`, corners 22 pt) with exactly the room it
-  had before (24 pt each side, 8 above, 20 below), so `OverflowTests`
-  still measures the right space. The tab bar is two pills (pages; keep
-  awake and the right tabs). A `Card` inside a card (`inModule`) is the
-  plain fill at 14 pt, never a second glass. With Glass each card is
-  `.glassEffect(.regular)` inside one `GlassEffectContainer` (spacing 2,
-  so cards 14 pt apart do not melt together); the panel keeps only the
-  invisible 0.01 fill (`PanelFill(floating:)`) so clicks and scrolls in
-  the gaps never reach the app behind. Beside a camera housing (Attached)
-  a black band of the notch's height stays under the tab bar, joined to
-  the housing, and the tab pills draw in the dark scheme there. Solid
-  keeps the panel colour behind solid cards in the same layout. The water
-  and stretch tanks are cards of their own (14 pt apart); the liquid layer
-  takes the card's radius. The day card's sky replaces the card surface.
+  **Floating cards, Island only (this fork, Sea, Dec 2026; `Module.swift`):**
+  in the Island style the open panel has no background of its own and
+  every block is a card of its own (`module()`, continuous corners of
+  26 pt, 14 pt apart on a four-column grid of the 552 pt content width):
+  Home's big card is 2 x 2 (`ModuleGrid.width(2)`, 269 pt; a wellness page
+  keeps its mockup width), the timer is 2 x 1 with the calendar and day
+  rows under it when they are on (36 pt each), agents and inbox are 1 x 1
+  each (`HomeRow(tile:)`: icon above, the two lines, then what the row had
+  on its right; same content). Every other tab, and Home's welcome and
+  wellness numbers, sits on one card (`TabSurface`, corners 22 pt) with
+  exactly the room it had before (24 pt each side, 8 above, 20 below), so
+  `OverflowTests` still measures the right space. The tab bar is two
+  pills. A `Card` inside a card (`inModule`) is the plain fill at 14 pt,
+  never a second glass. With Glass each card is `.glassEffect(.regular)`
+  inside one `GlassEffectContainer` (spacing 2, so cards 14 pt apart do
+  not melt together); the panel keeps only the invisible 0.01 fill
+  (`PanelFill(floating:)`) so clicks and scrolls in the gaps never reach
+  the app behind. Solid keeps the panel colour behind solid cards. The
+  water and stretch tanks are cards of their own; the liquid layer takes
+  the card's radius. The day card's sky replaces the card surface.
+  **Attached is unchanged, pixel for pixel** (Sea, 2026-12-11: existing
+  users keep what they know): `floatingCards` (environment, set from
+  `layout.island` in `NotchRootView`) is false there, and every module
+  draws as the old `Card` (`NT.fill`, 14 pt), the list, the 236 pt big
+  card and the icon strip. Checked by rendering all 471 snapshots on
+  `wellness-home` and on this branch: outside the four Island ones the
+  pixels are the same except a few "1m ago"/"2m ago" labels (the
+  snapshots' clock is not pinned for relative times). A test that hosts a
+  tab on its own gets the Attached look (the default).
   Checked: unit tests and off-screen snapshots (Solid only; snapshots
-  never draw glass). Not yet seen in the running app: glass cards, the
-  black band beside a real camera housing (this Mac has no notch).
+  never draw glass). Not yet seen in the running app: the glass cards.
   Not done: a `glassEffectID` morph out of the notch on opening (the
   shape's own spring already animates the opening; untried).
   `appearance.material` (Settings → General → Panel): Solid (default) or
-  Glass, macOS 26 Liquid Glass for the open panel's cards. The closed notch and
+  Glass, macOS 26 Liquid Glass for the open panel (its cards, in the
+  Island style). The closed notch and
   the toast are glass too only without a hardware notch and with Closed
-  notch: Match theme (`closedDrawsGlass`), and that glass gives way to the
-  floating cards when the panel opens; with a notch, or Always dark, they stay black to
+  notch: Match theme (`closedDrawsGlass`), and the glass then stays through
+  opening and closing (in the Island style it gives way to the floating
+  cards once open); with a notch, or Always dark, they stay black to
   blend with the camera housing, and the Shrink strip stays solid. Glass needs a
   build with the macOS 26 SDK (`#if compiler(>=6.2)`) and macOS 26 at run
   time (`GlassSupport`); otherwise the row is disabled with the reason and
@@ -1227,13 +1234,17 @@ the plain animation.
 - Other apps' notifications have no public API. Reading the banners off
   the screen with Accessibility was chosen over reading the Notification
   Center database, which needs Full Disk Access.
-- Floating glass cards instead of one glass panel with cards on it (this
-  fork, Sea, 2026-12-11): glass in glass looked bad, and Apple's
-  "Adopting Liquid Glass" says to avoid layering glass elements on each
-  other. Overrides upstream's "one card per screen, everything else rows
-  on the panel" for this fork only (`Module.swift`, Shell layout above).
-  The mockups (rows A to C) were compared on 2026-12-11; C, Control
-  Center style, was picked.
+- Floating glass cards instead of one glass panel with cards on it, in
+  the Island style only (this fork, Sea, 2026-12-11): glass in glass
+  looked bad, and Apple's "Adopting Liquid Glass" says to avoid layering
+  glass elements on each other. Overrides upstream's "one card per
+  screen, everything else rows on the panel" for Island in this fork
+  (`Module.swift`, Shell layout above). The mockups (rows A to C) were
+  compared on 2026-12-11; C, Control Center style, was picked. Attached
+  stays exactly as before (Sea, same day): existing users of the
+  Attached default keep the panel they know, as the rule above already
+  asks of Attached beside a notch. A first build put floating cards in
+  Attached too, with a black band beside the camera; dropped.
 - Now playing goes through the perl-hosted helper rather than per-app
   AppleScript (the first version, Spotify and Music only), because most
   listening happens in a browser.

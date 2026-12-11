@@ -30,6 +30,7 @@ enum ModuleGrid {
 
 private struct PanelGlassKey: EnvironmentKey { static let defaultValue = false }
 private struct InModuleKey: EnvironmentKey { static let defaultValue = false }
+private struct FloatingCardsKey: EnvironmentKey { static let defaultValue = false }
 
 extension EnvironmentValues {
     /// The open panel draws its cards as Liquid Glass (Glass chosen and
@@ -37,6 +38,13 @@ extension EnvironmentValues {
     var panelGlass: Bool {
         get { self[PanelGlassKey.self] }
         set { self[PanelGlassKey.self] = newValue }
+    }
+    /// The open panel lays its blocks out as floating cards: the Island
+    /// style only. Attached (and every test that hosts a tab on its own)
+    /// keeps the one panel with one card, pixel for pixel (Sea, 2026-12-11).
+    var floatingCards: Bool {
+        get { self[FloatingCardsKey.self] }
+        set { self[FloatingCardsKey.self] = newValue }
     }
     /// Inside a floating card: a card here is a plain fill.
     var inModule: Bool {
@@ -53,10 +61,12 @@ private struct ModuleSurface<S: Shape>: ViewModifier {
     let nestedShape: RoundedRectangle
     @Environment(\.panelGlass) private var glass
     @Environment(\.inModule) private var nested
+    @Environment(\.floatingCards) private var floating
 
     func body(content: Content) -> some View {
         let inner = content.environment(\.inModule, true)
-        if nested {
+        // Not floating (Attached): the card as it always was.
+        if nested || !floating {
             inner.background(NT.fill, in: nestedShape)
         } else {
             #if compiler(>=6.2)

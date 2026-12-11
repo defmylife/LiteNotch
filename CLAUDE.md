@@ -329,7 +329,7 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   wellness is on, the check-in or review, the week) has a wide big card
   (342 pt, the evening 360; the mockups' 372/392 of 600 scaled to the
   panel's 552) and two cards on the right instead of the timer, agents
-  and inbox list (`WellnessLayout.wideCard`, `HomeTab.wellnessSide`,
+  and inbox cards (`WellnessLayout.wideCard`, `HomeTab.wellnessSide`,
   cards in `Wellness/WellnessHome.swift`). Day: hours, percent, today's
   plant, the intention · gauges as bars, decisions today with "avg".
   Morning: faces first, the prompt and the line only once one is picked;
@@ -337,9 +337,9 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   "Today, plainly" as a table, whose last line says "Busy decision day"
   past 1.3 × the user's own average (the core's rest-prompt rule,
   repeated in `WellnessHomeText.busyDecisions`). Week: plants, mood faces,
-  decisions, screen hours; Noticed and Try this week beside it. The list
-  stays on the other pages (now playing, the gauges), so swiping there
-  brings it back (Sea: keep it). Analytics bars over 1.3 × the average are
+  decisions, screen hours; Noticed and Try this week beside it. The
+  timer, agents and inbox cards stay on the other pages (now playing, the
+  gauges), so swiping there brings them back (Sea: keep it). Analytics bars over 1.3 × the average are
   orange as in the mockup (Sea: follow the mockups first); labels are
   capitals as in the mockups (`CardLabel`), against the type scale's
   rule, for this fork only. Wording chosen for Sea's UX: moods stay
@@ -441,11 +441,39 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   activity, pair and the dot in all four, and for the Settings preview.
   The preview once sized the shape by one rule and laid the content out
   by another, which put the icons outside the capsule.
+  **Floating cards (this fork, Sea, Dec 2026; `Module.swift`):** the open
+  panel has no background of its own. Every block is a card of its own
+  (`module()`, continuous corners of 26 pt, 14 pt apart on a four-column
+  grid of the 552 pt content width): Home's big card is 2 x 2
+  (`ModuleGrid.width(2)`, 269 pt; a wellness page keeps its mockup width),
+  the timer is 2 x 1 with the calendar and day rows under it when they are
+  on (40 pt each), agents and inbox are 1 x 1 each (`HomeRow(tile:)`: icon
+  and what was on the right above, the two lines below; same content as
+  the rows were). Every other tab, and Home's welcome and wellness numbers,
+  sits on one card (`TabSurface`, corners 22 pt) with exactly the room it
+  had before (24 pt each side, 8 above, 20 below), so `OverflowTests`
+  still measures the right space. The tab bar is two pills (pages; keep
+  awake and the right tabs). A `Card` inside a card (`inModule`) is the
+  plain fill at 14 pt, never a second glass. With Glass each card is
+  `.glassEffect(.regular)` inside one `GlassEffectContainer` (spacing 2,
+  so cards 14 pt apart do not melt together); the panel keeps only the
+  invisible 0.01 fill (`PanelFill(floating:)`) so clicks and scrolls in
+  the gaps never reach the app behind. Beside a camera housing (Attached)
+  a black band of the notch's height stays under the tab bar, joined to
+  the housing, and the tab pills draw in the dark scheme there. Solid
+  keeps the panel colour behind solid cards in the same layout. The water
+  and stretch tanks are cards of their own (14 pt apart); the liquid layer
+  takes the card's radius. The day card's sky replaces the card surface.
+  Checked: unit tests and off-screen snapshots (Solid only; snapshots
+  never draw glass). Not yet seen in the running app: glass cards, the
+  black band beside a real camera housing (this Mac has no notch).
+  Not done: a `glassEffectID` morph out of the notch on opening (the
+  shape's own spring already animates the opening; untried).
   `appearance.material` (Settings → General → Panel): Solid (default) or
-  Glass, macOS 26 Liquid Glass for the open panel. The closed notch and
+  Glass, macOS 26 Liquid Glass for the open panel's cards. The closed notch and
   the toast are glass too only without a hardware notch and with Closed
-  notch: Match theme (`closedDrawsGlass`), and the glass then stays through
-  opening and closing; with a notch, or Always dark, they stay black to
+  notch: Match theme (`closedDrawsGlass`), and that glass gives way to the
+  floating cards when the panel opens; with a notch, or Always dark, they stay black to
   blend with the camera housing, and the Shrink strip stays solid. Glass needs a
   build with the macOS 26 SDK (`#if compiler(>=6.2)`) and macOS 26 at run
   time (`GlassSupport`); otherwise the row is disabled with the reason and
@@ -1043,6 +1071,15 @@ command after changing the core.
   15-minute timeout so a hang fails instead of running for hours. Before
   pushing Swift changes, run `swift test` and open the built app on the
   changed screen with the feature on.
+- **Every page can be swiped, never click-only** (Sea, 2026-12-11; this
+  fork). The notch is reached with a trackpad in passing; a swipe needs no
+  aiming and matches macOS's own gestures. Left/right moves between tabs,
+  up/down between the pages of a card; a new page, pane or sub-view must
+  be reachable and leavable by a swipe as well as by its button.
+- **Each widget: at most 3 key facts or 3 clicks** (Sea, 2026-12-11;
+  this fork). The panel is glanced at for seconds: fewer items read
+  faster and cost fewer decisions. A widget that needs more splits into
+  pages or moves the rest into its tab.
 - Every tab must fit the space the open panel gives it (220 pt high);
   anything longer scrolls inside a `NotchScroll`. A fixed column that is
   too tall pushes the whole tab past the bottom edge, and the scroll view
@@ -1190,6 +1227,13 @@ the plain animation.
 - Other apps' notifications have no public API. Reading the banners off
   the screen with Accessibility was chosen over reading the Notification
   Center database, which needs Full Disk Access.
+- Floating glass cards instead of one glass panel with cards on it (this
+  fork, Sea, 2026-12-11): glass in glass looked bad, and Apple's
+  "Adopting Liquid Glass" says to avoid layering glass elements on each
+  other. Overrides upstream's "one card per screen, everything else rows
+  on the panel" for this fork only (`Module.swift`, Shell layout above).
+  The mockups (rows A to C) were compared on 2026-12-11; C, Control
+  Center style, was picked.
 - Now playing goes through the perl-hosted helper rather than per-app
   AppleScript (the first version, Spotify and Music only), because most
   listening happens in a browser.

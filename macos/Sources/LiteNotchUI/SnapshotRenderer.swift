@@ -53,6 +53,8 @@ public enum SnapshotRenderer {
                 try add("island-\(name)-closed", island, expanded: false)
                 try add("island-notchless-\(name)-closed", island, expanded: false, notchless: true)
                 if name == "idle" {
+                    // No agent connected: the Agents tile's words wrap to two lines.
+                    try add("island-idle-expanded-home", island)
                     // Shrink when empty, without a notch: the strip, in both styles.
                     var shrunk = vm
                     shrunk.settings.appearance.shrink = .whenEmpty

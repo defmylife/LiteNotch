@@ -488,9 +488,12 @@ struct HomeTab: View {
         // Before an agent is connected "No active sessions · 0 tokens" read
         // as if one already were; say what the row is for instead.
         let unconnected = vm.agents.sessions.isEmpty && !AgentsText.anyConnected(vm.agents)
+        // The Island 1x1 tile is narrow: the headline wraps to 2 lines there
+        // instead of being cut off (Sea, 2026-12-12). The caption stays 1 line:
+        // 2+2 lines do not fit the tile. Attached keeps 1 line each.
         return HomeRow(symbol: "terminal", tint: waiting ? NT.accent : NT.text2, tile: floating) {
             VText(unconnected ? "No coding agent yet" : Format.agentsHeadline(vm.agents.sessions))
-                .nfont(.emphasis).foregroundStyle(unconnected ? NT.text2 : NT.text1).lineLimit(1)
+                .nfont(.emphasis).foregroundStyle(unconnected ? NT.text2 : NT.text1).lineLimit(floating ? 2 : 1)
             Text(verbatim: unconnected ? "Click to connect Claude Code, Codex\u{2026}" : detail.tokens)
                 .nfont(.caption).monospacedDigit().foregroundStyle(unconnected ? NT.text3 : NT.text2).lineLimit(1)
         } trailing: {

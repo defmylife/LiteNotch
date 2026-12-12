@@ -494,6 +494,35 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   activity, pair and the dot in all four, and for the Settings preview.
   The preview once sized the shape by one rule and laid the content out
   by another, which put the icons outside the capsule.
+  **D2 dense cards (this fork, Sea, 2026-12-12; supersedes the parts of
+  the paragraph below that it contradicts):** every Island card is dark
+  and dense (`NT.cardDense`, Solid; `.regular.tint(NT.cardDenseTint)`
+  glass with Glass) and the open panel draws in the dark scheme whatever
+  the theme, so cards read over a white, text-heavy window; the gaps
+  between cards are see-through in Solid too (the panel keeps only the
+  0.01 fill). Nothing in Island is bare: a page's sub-menu or title sits
+  in the tab bar between its two pills (`TabBar.center`: Timer's modes,
+  Sessions/Usage, the clipboard search with the eyedropper and Clear,
+  "Wellness analytics · 14 days"); lists are one card with hairline rows
+  (`HairlineRows`, Inbox, Clipboard with the picked colours as its first
+  row, Calendar one card per day under one bar card holding the strip,
+  Today and New event, the Meeting agenda); one object is one card (a
+  calendar event with When | Where | Guests split by `VHairline`, the
+  approval with its command in an outline; its three answers stay three
+  buttons; the approval header is gone in Island, only "‹ 1 of 2 ›" as a
+  pill); overflow goes one level down (Agents › Usage's "By model and
+  project" page, `PanelState.usageDetail`; the wellness numbers' "All 7
+  numbers", `wellnessAllNumbers`; a swipe down opens, up or right
+  leaves). Pages choose Island or Attached through `IslandOr`, `block()`
+  and `barBlock()` in `Module.swift`; `FloatingCountTests` keeps the
+  number of other files that read `floatingCards` from growing. Island
+  snapshots over a white busy window: `island-busy-*` (`BusyBackdrop`),
+  the test that would have caught the bare Calendar. Why: the live build
+  of 7cc1692 (`preview/live-floating/`) had bare text on Calendar, the
+  Inbox header and the Meeting presets over the window behind, because
+  each of 15 files decided for itself whether it floated. Boards and plan:
+  `preview/design/d2/` (local). Checked: snapshots and unit tests;
+  the glass tint's density only in the running app.
   **Floating cards, Island only (this fork, Sea, Dec 2026; `Module.swift`):**
   in the Island style the open panel has no background of its own and
   every block is a card of its own (`module()`, continuous corners of
@@ -1312,10 +1341,25 @@ command after changing the core.
   aiming and matches macOS's own gestures. Left/right moves between tabs,
   up/down between the pages of a card; a new page, pane or sub-view must
   be reachable and leavable by a swipe as well as by its button.
-- **Each widget: at most 3 key facts or 3 clicks** (Sea, 2026-12-11;
-  this fork). The panel is glanced at for seconds: fewer items read
-  faster and cost fewer decisions. A widget that needs more splits into
-  pages or moves the rest into its tab.
+- **The 3 rule** (Sea, 2026-12-11, reworded 2026-12-12; this fork). The
+  panel is glanced at for seconds: fewer items read faster and cost
+  fewer decisions. A key fact is what you read to decide or act (a
+  number, a state, one sentence of advice); labels, units, icons and
+  context ("resets in 1h", "avg 14") are not. A card shows at most 3 key
+  facts, and any action is at most 3 clicks from the page. A page aims
+  for 3 content cards, never more than 5 (the bar does not count). No
+  one-number tiles: group them into one card of up to 3 rows. A list is
+  one card with hairline rows. One object is one card. A title heads
+  its card, never a card of its own. Overflow goes one level down (swipe
+  down or tap through), never into more cards. Sub-menus sit in the bar.
+  Why reworded: "3 facts per widget" let Usage reach 5 cards and the
+  wellness numbers 10, each card passing while the page did not.
+- **Island: every block on a card** (Sea, 2026-12-12; this fork). Every
+  text and control in the Island panel sits on a card or a pill: the
+  tab bar, sub-menus, page actions and the page marker included. The
+  gaps are see-through, so anything bare lands on whatever window is
+  behind (it did, in the live build of 7cc1692). Check new pages in the
+  `island-busy-*` snapshots.
 - Every tab must fit the space the open panel gives it (220 pt high);
   anything longer scrolls inside a `NotchScroll`. A fixed column that is
   too tall pushes the whole tab past the bottom edge, and the scroll view
@@ -1480,6 +1524,13 @@ the plain animation.
   two cards, because a card per row was too busy (Sea). The back button
   became a sliver of the parent page because the panel is reached in
   passing with a trackpad (see "Every page can be swiped").
+  Made dense on 2026-12-12 (D2, Sea): light, see-through glass cards
+  were unreadable over a white, text-heavy window; dark cards about 80 %
+  dense read over anything, and the gaps stay see-through (Sea's
+  choice over a solid panel). Wellness got its own Settings section
+  right after Notch the same day (Sea: it will grow, and while on it
+  takes over Home); Day keeps only the working day, its values and
+  keys unchanged.
 - Now playing goes through the perl-hosted helper rather than per-app
   AppleScript (the first version, Spotify and Music only), because most
   listening happens in a browser.

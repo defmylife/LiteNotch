@@ -11,31 +11,49 @@ struct ApprovalHeader: View {
     var step: (Int) -> Void = { _ in }
 
     var body: some View {
+        IslandOr {
+            // D2: the card below already says "Approval needed"; with
+            // several requests only the stepper, on a pill of its own.
+            if total > 1 {
+                HStack {
+                    Spacer(minLength: 0)
+                    stepper.padding(.horizontal, NSpace.xs).modulePill()
+                }
+                .padding(.horizontal, ear + 14)
+            }
+        } attached: {
+            attached
+        }
+    }
+
+    private var attached: some View {
         HStack(spacing: 0) {
             HStack(spacing: NSpace.s) {
                 Circle().fill(NT.accent).frame(width: 8, height: 8)
                 Text(verbatim: "Approval needed").nfont(.emphasis).foregroundStyle(NT.text1)
             }
             Spacer(minLength: gap)
-            if total > 1 {
-                HStack(spacing: 0) {
-                    IconButton(
-                        symbol: "chevron.left", label: "Previous request", size: NGlyph.small,
-                        tint: index > 1 ? NT.text1 : NT.text3
-                    ) { step(-1) }
-                    .disabled(index <= 1)
-                    Text(verbatim: "\(index) of \(total)")
-                        .nfont(.bodyMedium).monospacedDigit().foregroundStyle(NT.text2)
-                        .accessibilityLabel(Text(verbatim: "Request \(index) of \(total)"))
-                    IconButton(
-                        symbol: "chevron.right", label: "Next request", size: NGlyph.small,
-                        tint: index < total ? NT.text1 : NT.text3
-                    ) { step(1) }
-                    .disabled(index >= total)
-                }
-            }
+            if total > 1 { stepper }
         }
         .padding(.horizontal, ear + 16)
+    }
+
+    private var stepper: some View {
+        HStack(spacing: 0) {
+            IconButton(
+                symbol: "chevron.left", label: "Previous request", size: NGlyph.small,
+                tint: index > 1 ? NT.text1 : NT.text3
+            ) { step(-1) }
+            .disabled(index <= 1)
+            Text(verbatim: "\(index) of \(total)")
+                .nfont(.bodyMedium).monospacedDigit().foregroundStyle(NT.text2)
+                .accessibilityLabel(Text(verbatim: "Request \(index) of \(total)"))
+            IconButton(
+                symbol: "chevron.right", label: "Next request", size: NGlyph.small,
+                tint: index < total ? NT.text1 : NT.text3
+            ) { step(1) }
+            .disabled(index >= total)
+        }
     }
 }
 

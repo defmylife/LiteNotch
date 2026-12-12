@@ -37,6 +37,38 @@ extension SettingsSection {
     }
 }
 
+/// Island: the rows of a pane, a hairline between every two (Sea: a
+/// card per row felt too busy). The pane's own views are its rows, so a
+/// row added to a pane gets its line with no change here.
+struct HairlineStack<Content: View>: View {
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        _VariadicView.Tree(Layout()) { content }
+    }
+
+    private struct Layout: _VariadicView_MultiViewRoot {
+        func body(children: _VariadicView.Children) -> some View {
+            // No line above the first row, nor between a group's name and
+            // its first row.
+            let open = Set(
+                children.indices.filter { $0 == 0 || children[$0 - 1][GroupHeadingTrait.self] }
+                    .map { children[$0].id })
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(children) { child in
+                    if !open.contains(child.id) { Hairline().padding(.vertical, NSpace.s) }
+                    child
+                }
+            }
+        }
+    }
+}
+
+/// Marks a group's name in a pane, so `HairlineStack` draws no line under it.
+private struct GroupHeadingTrait: _ViewTraitKey {
+    static let defaultValue = false
+}
+
 /// Categories on the left, one category's options on the right.
 struct SettingsTab: View {
     let vm: ViewModel
@@ -74,7 +106,7 @@ struct SettingsTab: View {
                         .frame(maxHeight: .infinity)
                         .module()
                     NotchScroll {
-                        VStack(alignment: .leading, spacing: NSpace.m) { pane }
+                        HairlineStack { pane }
                             .padding(.horizontal, NSpace.l)
                             .padding(.vertical, NSpace.l)
                             .frame(maxWidth: .infinity, alignment: .topLeading)
@@ -188,9 +220,76 @@ struct SettingsTab: View {
         }
     }
 
-    /// Filled in by the Wellness section (D2).
+    /// Wellness and what feeds it: Home's wellness pages, the body gauges
+    /// and the history. Moved out of Day (Sea, Dec 2026: it will grow);
+    /// the settings and their keys are the same, only shown here.
     @ViewBuilder private var wellness: some View {
-        EmptyView()
+        toggle(
+            "Wellness", $draft.wellnessConfig.enabled,
+            caption: "Takes over Home: while on, Home is the wellness page. Off, Home is as before. Stays on this Mac.")
+        if draft.wellnessConfig.enabled {
+            groupHeading("Home page")
+            toggle(
+                "Morning check-in", $draft.wellnessConfig.morning,
+                caption: "Mood and one line for the day, until midday.")
+            toggle(
+                "Evening review", $draft.wellnessConfig.evening,
+                caption: "Mood, one question, the day in plain facts.")
+            toggle(
+                "Your numbers", $draft.wellnessConfig.analytics,
+                caption: "Two weeks of your own numbers, with why. Decisions count only those made in the notch.")
+        }
+        // Eye break, water, stretch and wander: a quiet reading of the day
+        // that Home can show; each on or off apart from wellness.
+        groupHeading("Body gauges (Home shows 2)")
+        // Its chips set `draft.body.show`, which two gauges Home shows.
+        WanderSettings(config: $draft.body)
+        toggle(
+            "Water", gauge($draft.body.waterMins, SettingsLimits.waterMins),
+            caption: "Runs down while you\u{2019}re at the Mac. A 200 ml cup fills half; spaced-out cups count more.")
+        toggle(
+            "Stretch", gauge($draft.body.stretchMins, SettingsLimits.stretchMins),
+            caption: "Tap once for each stretch. The notch says so at 20 % and when either runs out.")
+        wideRow("Eye break", caption: "A quick blink and look away, every so many minutes at the Mac.") {
+            SegmentedPill(
+                options: SettingsLimits.eyeBreakMins.map { ($0, $0 == 0 ? "Off" : $0 == 20 ? "20 min" : "\($0)") },
+                selection: $draft.peek.eyeBreakMins, label: "Eye break", height: NControl.small)
+        }
+        // Turning wellness off keeps the history; deleting it is its own
+        // button, behind a question (D10).
+        if draft.wellnessConfig.enabled || vm.wellnessKept > 0 {
+            groupHeading("History")
+            row("Wellness history", caption: SettingsText.wellnessHistory(days: vm.wellnessKept)) {
+                HStack(spacing: NSpace.s) {
+                    TextPill(title: "Export\u{2026}", height: NControl.small) {
+                        model.export(.wellness, includeText: exportText)
+                    }
+                    .disabled(vm.wellnessKept == 0)
+                    .help("Save your wellness days as a CSV file where you choose")
+                    TextPill(title: "Delete\u{2026}", tint: vm.wellnessKept == 0 ? NT.text3 : NT.deny, height: NControl.small) {
+                        model.ask(DeleteConfirm(DeleteText.wellness(days: vm.wellnessKept)) { send(.wellnessClear) })
+                    }
+                    .disabled(vm.wellnessKept == 0)
+                    .help("Delete every wellness day kept on this Mac")
+                }
+            }
+            toggle(
+                "Export what I wrote", $exportText,
+                caption: "Adds your intentions and reviews to the file. Off: counts and moods only.")
+        }
+    }
+
+    /// A group's name in a pane (Wellness), a hairline above it in Attached.
+    @ViewBuilder private func groupHeading(_ text: String) -> some View {
+        groupBreak
+        CardLabel(text).padding(.vertical, NSpace.xs)
+            ._trait(GroupHeadingTrait.self, true)
+    }
+
+    /// The line between groups of rows. Attached only: Island already
+    /// draws one between every two rows (`HairlineStack`).
+    @ViewBuilder private var groupBreak: some View {
+        if !floating { Hairline().padding(.vertical, NSpace.xxs) }
     }
 
     @ViewBuilder private var general: some View {
@@ -199,9 +298,9 @@ struct SettingsTab: View {
             TextPill(title: "Quit", tint: NT.text1, height: NControl.small) { model.app?.onQuit() }
                 .help("Quit LiteNotch")
         }
-        Hairline().padding(.vertical, NSpace.xxs)
+        groupBreak
         updateBlock
-        Hairline().padding(.vertical, NSpace.xxs)
+        groupBreak
         if let app = model.app { LaunchAtLoginRow(app: app) }
         toggle(
             "Open on hover", $draft.general.hoverToExpand,
@@ -209,7 +308,7 @@ struct SettingsTab: View {
         toggle(
             "Show on every display", $draft.general.allScreens,
             caption: "When off, it shows on the built-in or main display only.")
-        Hairline().padding(.vertical, NSpace.xxs)
+        groupBreak
         row("Theme") {
             SegmentedPill(
                 options: [(ThemeChoice.system, "System"), (ThemeChoice.dark, "Dark"), (ThemeChoice.light, "Light")],
@@ -219,7 +318,7 @@ struct SettingsTab: View {
                 label: "Theme", height: NControl.small)
         }
         accentRow
-        Hairline().padding(.vertical, NSpace.xxs)
+        groupBreak
         moreLookRows
     }
 
@@ -432,7 +531,7 @@ struct SettingsTab: View {
         stepper("Rounds before a long break", $draft.pomodoro.roundsBeforeLong, SettingsLimits.rounds)
         toggle("Auto-start breaks", $draft.pomodoro.autoStartBreaks)
         toggle("Auto-start focus", $draft.pomodoro.autoStartFocus)
-        Hairline().padding(.vertical, NSpace.xxs)
+        groupBreak
         wideRow("Heads-up before it ends", caption: "Focus sessions and the timer show the time left for a moment.") {
             SegmentedPill(
                 options: SettingsLimits.timeWarningSecs.map { ($0, $0 == 0 ? "Off" : $0 == 600 ? "10 min" : "\($0 / 60)") },
@@ -446,7 +545,7 @@ struct SettingsTab: View {
                 SoundPicker(name: $draft.sound.name) { send(.soundPreview(name: $0)) }
             }
         }
-        Hairline().padding(.vertical, NSpace.xxs)
+        groupBreak
         toggle(
             "A few words after a break", $draft.peek.breakQuote,
             caption: "The closed notch shows a short line of encouragement when a break ends.")
@@ -498,61 +597,9 @@ struct SettingsTab: View {
                 "Animate", $draft.day.motion,
                 caption: "The sun turns slowly, the tree sways. Off, the icon is still and costs nothing.")
         }
-        // Eye break, water and stretch: like day progress, a quiet reading
-        // of the day that Home can show; on or off apart from it.
-        Hairline().padding(.vertical, NSpace.xxs)
-        wideRow("Eye break", caption: "A quick blink and look away, every so many minutes at the Mac.") {
-            SegmentedPill(
-                options: SettingsLimits.eyeBreakMins.map { ($0, $0 == 0 ? "Off" : $0 == 20 ? "20 min" : "\($0)") },
-                selection: $draft.peek.eyeBreakMins, label: "Eye break", height: NControl.small)
-        }
-        toggle(
-            "Water", gauge($draft.body.waterMins, SettingsLimits.waterMins),
-            caption: "Runs down while you\u{2019}re at the Mac. A 200 ml cup fills half; spaced-out cups count more.")
-        toggle(
-            "Stretch", gauge($draft.body.stretchMins, SettingsLimits.stretchMins),
-            caption: "Tap once for each stretch. The notch says so at 20 % and when either runs out.")
-        WanderSettings(config: $draft.body)
-        // Wellness: the day's bookends, the plant and the week; like the
-        // gauges, a quiet reading of the day, off by default.
-        Hairline().padding(.vertical, 2)
-        toggle(
-            "Wellness", $draft.wellnessConfig.enabled,
-            caption:
-                "A morning check-in, an evening review, a plant that grows with breaks and refills, and your week. Stays on this Mac.")
-        if draft.wellnessConfig.enabled {
-            toggle(
-                "Morning check-in", $draft.wellnessConfig.morning,
-                caption: "A mood, a short Stoic prompt and one line for the day, until midday.")
-            toggle(
-                "Evening review", $draft.wellnessConfig.evening,
-                caption: "A mood, one of three questions and the day in plain facts, after work.")
-            toggle(
-                "Your numbers", $draft.wellnessConfig.analytics,
-                caption: "Two weeks of your own numbers, with suggestions that say why. Decisions count only those made in the notch.")
-        }
-        // Turning wellness off keeps the history; deleting it is its own
-        // button, behind a question (D10).
-        if draft.wellnessConfig.enabled || vm.wellnessKept > 0 {
-            row("Wellness history", caption: SettingsText.wellnessHistory(days: vm.wellnessKept)) {
-                HStack(spacing: 6) {
-                    TextPill(title: "Export\u{2026}", height: 22) { model.export(.wellness, includeText: exportText) }
-                        .disabled(vm.wellnessKept == 0)
-                        .help("Save your wellness days as a CSV file where you choose")
-                    TextPill(title: "Delete\u{2026}", tint: vm.wellnessKept == 0 ? NT.text3 : NT.deny, height: 22) {
-                        model.ask(DeleteConfirm(DeleteText.wellness(days: vm.wellnessKept)) { send(.wellnessClear) })
-                    }
-                    .disabled(vm.wellnessKept == 0)
-                    .help("Delete every wellness day kept on this Mac")
-                }
-            }
-            toggle(
-                "Export what I wrote", $exportText,
-                caption: "Adds your intentions and reviews to the file. Off: counts and moods only.")
-        }
         // Home's big card shows the day, the gauges or the music; all three
         // are set on this page, so the choice lives here too.
-        Hairline().padding(.vertical, NSpace.xxs)
+        groupBreak
         wideRow("Home's big card", caption: homeCardCaption) {
             SegmentedPill(
                 options: [(HomeCard.auto, "Auto"), (.day, "Day"), (.media, "Music"), (.body, "Body")],
@@ -560,15 +607,6 @@ struct SettingsTab: View {
                 symbols: ["wand.and.stars", "sun.max", "music.note", "figure.mind.and.body"])
         }
         .opacity(homeCardWorks ? 1 : NT.disabledOpacity)
-        if draft.day.homeCard == .body, !draft.body.wander {
-            row("Show") {
-                SegmentedPill(
-                    options: [(BodyShow.water, "Water"), (.both, "Water and stretch")],
-                    selection: $draft.body.show, label: "Show", height: NControl.small,
-                    symbols: ["drop", "figure.flexibility"])
-            }
-            .opacity(bodyOn ? 1 : NT.disabledOpacity)
-        }
     }
 
     private var bodyOn: Bool { draft.body.waterMins > 0 || draft.body.stretchMins > 0 || draft.body.wander }
@@ -583,6 +621,7 @@ struct SettingsTab: View {
     }
 
     private var homeCardCaption: String {
+        if draft.wellnessConfig.enabled { return "Ignored while Wellness is on." }
         if !homeCardWorks {
             return draft.day.homeCard == .body
                 ? "Water and stretch are off; until one is on, it shows now playing."
@@ -736,7 +775,7 @@ struct SettingsTab: View {
             VText(note).nfont(.caption).foregroundStyle(NT.text2)
                 .fixedSize(horizontal: false, vertical: true)
         }
-        Hairline().padding(.vertical, NSpace.xxs)
+        groupBreak
         row("Limits in the notch", caption: "While that agent\u{2019}s app or terminal is in front.") {
             SegmentedPill(
                 options: [(UsageNotchChoice.off, "Off"), (.ring, "Ring"), (.bar, "Bar")],

@@ -56,6 +56,9 @@ final class OverflowTests: XCTestCase {
         vm.settings.day.icons = icons
         vm.settings.wellness = WellnessConfig(enabled: true, morning: true, evening: true, analytics: true)
         vm.settings.body.wander = true
+        // All three gauges on: Settings › Wellness shows the Home chips.
+        vm.settings.body.waterMins = SettingsLimits.waterMins
+        vm.settings.body.stretchMins = SettingsLimits.stretchMins
     }
 
     func testHomeFitsThePanelWithEveryWellnessCard() throws {
@@ -78,6 +81,9 @@ final class OverflowTests: XCTestCase {
                     XCTAssertLessThanOrEqual(
                         height(SettingsTab(vm: vm, model: p)), room.height,
                         "Settings › \(section.title) with the \(name) fixture, \(icons) icons")
+                    XCTAssertLessThanOrEqual(
+                        height(SettingsTab(vm: vm, model: p).environment(\.floatingCards, true)), room.height,
+                        "Island Settings › \(section.title) with the \(name) fixture, \(icons) icons")
                 }
             }
         }

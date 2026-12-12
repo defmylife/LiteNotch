@@ -866,7 +866,7 @@ private struct EventPage: View {
                     // Only when the organizer is not already one of the
                     // guests, where their label says so.
                     if !d.organizer.isEmpty && !d.attendees.contains(where: { $0.name == d.organizer }) {
-                        VText("\(d.organizer) (organizer)").nfont(.body).foregroundStyle(NT.text1).lineLimit(1)
+                        VText(d.organizer + " (organizer)").nfont(.body).foregroundStyle(NT.text1).lineLimit(1)
                     }
                     ForEach(Array(d.attendees.enumerated()), id: \.offset) { _, a in
                         AttendeeLabel(attendee: a, organizer: d.organizer)

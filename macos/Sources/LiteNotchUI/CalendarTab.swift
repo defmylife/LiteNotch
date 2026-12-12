@@ -24,6 +24,7 @@ struct CalendarTab: View {
                         model.send(.setSettings(s))
                     }
                 }
+                .block(alignment: .center)
             } else if model.calendarAccess == .denied {
                 EmptyState(
                     symbol: "calendar.badge.exclamationmark", title: "Calendar needs permission",
@@ -31,10 +32,13 @@ struct CalendarTab: View {
                 ) {
                     TextPill(title: "Open Settings") { model.app?.onOpenCalendarSettings() }
                 }
+                .block(alignment: .center)
             } else if model.calendarAccess == .unknown && model.app?.calendarEditor != nil {
                 EmptyState(
                     symbol: "calendar", title: "Waiting for permission",
-                    hint: "Answer the macOS question to see your events here.")
+                    hint: "Answer the macOS question to see your events here."
+                )
+                .block(alignment: .center)
             } else {
                 switch model.calendarPage {
                 case .list: CalendarList(vm: vm, model: model)
@@ -123,69 +127,136 @@ private struct CalendarList: View {
         withAnimation(NMotion.base) { top = id }
     }
 
-    @ViewBuilder private func list(_ days: [CalendarText.Day], now: Int, today: Int) -> some View {
-        VStack(alignment: .leading, spacing: NSpace.s) {
-            HStack(spacing: NSpace.s) {
-                // On the left, where the strip starts: back to today from
-                // however far it scrolled.
-                TextPill(title: "Today", height: NControl.small) {
-                    // As on opening: today at the top and at the strip's left.
-                    placedAt = today
-                    scrolled = false
-                    if days.contains(where: { $0.id == today }) {
-                        jump(to: today)
-                    } else {
-                        // The window slid past it: read around today again.
-                        pendingJump = today
-                        model.recenterCalendar(nowMs: now)
-                    }
+    private func list(_ days: [CalendarText.Day], now: Int, today: Int) -> some View {
+        IslandOr {
+            // Island: the strip and its buttons on one bar card, then a
+            // card per day, two side by side.
+            VStack(alignment: .leading, spacing: ModuleGrid.gap) {
+                HStack(spacing: NSpace.s) {
+                    strip(days, today: today)
+                    noticeLabel
+                    todayButton(days, now: now, today: today)
+                    newButton
                 }
-                .fixedSize()
-                .help("Back to today")
-                // Opens with today at its left edge; after the user scrolls,
-                // it follows the list as little as it can.
-                DateStrip(
-                    days: days, litDays: lit, fallback: placedAt ?? today, today: today, lead: scrolled ? nil : placedAt,
-                    model: model, select: jump)
-                if let notice = model.calendarNotice {
-                    Label {
-                        Text(verbatim: notice)
-                    } icon: {
-                        Image(systemName: "checkmark.circle.fill")
-                    }
-                    .nfont(.caption).foregroundStyle(NT.text2)
-                    .fixedSize()
-                    .accessibilityAddTraits(.updatesFrequently)
-                }
-                Spacer(minLength: 4)
-                TextPill(title: "New event", tint: NT.onAccent, background: NT.accent, height: NControl.small, weight: .semibold) {
-                    // A click: the form may take the keyboard.
-                    model.requestKeyboard(true)
-                    model.calendarPage = .new
-                }
-                .fixedSize()
-                .help("Add an event to your calendar")
-            }
-            .padding(.horizontal, NSpace.xs)
-            NotchScroll {
-                LazyVStack(alignment: .leading, spacing: NSpace.xxs) {
-                    if loading(back: true) { LoadingRow() }
-                    ForEach(Array(days.enumerated()), id: \.element.id) { i, day in
-                        DaySection(day: day, first: i == 0, now: now, loaded: loaded, model: model)
-                            .equatable()
-                            .id(day.id)
-                            .background(FrameReporter(id: day.id, report: moved))
-                    }
-                    if loading(back: false) { LoadingRow() }
-                    if vm.calendar.range?.truncated == true {
-                        TextPill(title: "More in Calendar", height: NControl.small) {
-                            model.app?.calendarEditor?.showInCalendar(startMs: days.last?.startMs ?? now)
+                .padding(.horizontal, NSpace.s)
+                .frame(height: Self.barHeight)
+                .module(radius: ModuleGrid.rowRadius)
+                scroller(days) {
+                    VStack(spacing: ModuleGrid.gap) {
+                        if loading(back: true) { LoadingRow() }
+                        LazyVGrid(
+                            columns: Array(repeating: GridItem(.flexible(), spacing: ModuleGrid.gap, alignment: .top), count: 2),
+                            alignment: .leading, spacing: ModuleGrid.gap
+                        ) {
+                            ForEach(days) { day in
+                                DayCard(day: day, now: now, loaded: loaded, model: model)
+                                    .equatable()
+                                    .frame(minHeight: Self.dayHeight, alignment: .top)
+                                    .module(radius: ModuleGrid.rowRadius)
+                                    .id(day.id)
+                                    .background(FrameReporter(id: day.id, report: moved))
+                            }
                         }
-                        .padding(.horizontal, NSpace.xs).padding(.vertical, NSpace.s)
+                        .scrollTargetLayout()
+                        if loading(back: false) { LoadingRow() }
+                        if vm.calendar.range?.truncated == true { moreButton(days, now: now) }
                     }
                 }
-                .scrollTargetLayout()
             }
+        } attached: {
+            VStack(alignment: .leading, spacing: NSpace.s) {
+                HStack(spacing: NSpace.s) {
+                    // On the left, where the strip starts: back to today from
+                    // however far it scrolled.
+                    todayButton(days, now: now, today: today)
+                    // Opens with today at its left edge; after the user scrolls,
+                    // it follows the list as little as it can.
+                    strip(days, today: today)
+                    noticeLabel
+                    Spacer(minLength: 4)
+                    newButton
+                }
+                .padding(.horizontal, NSpace.xs)
+                scroller(days) {
+                    LazyVStack(alignment: .leading, spacing: NSpace.xxs) {
+                        if loading(back: true) { LoadingRow() }
+                        ForEach(Array(days.enumerated()), id: \.element.id) { i, day in
+                            DaySection(day: day, first: i == 0, now: now, loaded: loaded, model: model)
+                                .equatable()
+                                .id(day.id)
+                                .background(FrameReporter(id: day.id, report: moved))
+                        }
+                        if loading(back: false) { LoadingRow() }
+                        if vm.calendar.range?.truncated == true { moreButton(days, now: now) }
+                    }
+                    .scrollTargetLayout()
+                }
+            }
+        }
+    }
+
+    /// Island: the bar card's height, and a day card's least height (the
+    /// rest of the tab, so two days fill it).
+    private static let barHeight: CGFloat = 44
+    private static let dayHeight: CGFloat = ModuleGrid.contentHeight - barHeight - ModuleGrid.gap
+
+    private func todayButton(_ days: [CalendarText.Day], now: Int, today: Int) -> some View {
+        TextPill(title: "Today", height: NControl.small) {
+            // As on opening: today at the top and at the strip's left.
+            placedAt = today
+            scrolled = false
+            if days.contains(where: { $0.id == today }) {
+                jump(to: today)
+            } else {
+                // The window slid past it: read around today again.
+                pendingJump = today
+                model.recenterCalendar(nowMs: now)
+            }
+        }
+        .fixedSize()
+        .help("Back to today")
+    }
+
+    private func strip(_ days: [CalendarText.Day], today: Int) -> some View {
+        DateStrip(
+            days: days, litDays: lit, fallback: placedAt ?? today, today: today, lead: scrolled ? nil : placedAt,
+            model: model, select: jump)
+    }
+
+    @ViewBuilder private var noticeLabel: some View {
+        if let notice = model.calendarNotice {
+            Label {
+                Text(verbatim: notice)
+            } icon: {
+                Image(systemName: "checkmark.circle.fill")
+            }
+            .nfont(.caption).foregroundStyle(NT.text2)
+            .fixedSize()
+            .accessibilityAddTraits(.updatesFrequently)
+        }
+    }
+
+    private var newButton: some View {
+        TextPill(title: "New event", tint: NT.onAccent, background: NT.accent, height: NControl.small, weight: .semibold) {
+            // A click: the form may take the keyboard.
+            model.requestKeyboard(true)
+            model.calendarPage = .new
+        }
+        .fixedSize()
+        .help("Add an event to your calendar")
+    }
+
+    private func moreButton(_ days: [CalendarText.Day], now: Int) -> some View {
+        TextPill(title: "More in Calendar", height: NControl.small) {
+            model.app?.calendarEditor?.showInCalendar(startMs: days.last?.startMs ?? now)
+        }
+        .padding(.horizontal, NSpace.xs).padding(.vertical, NSpace.s)
+    }
+
+    /// The list's scroll view, placed on a day, reporting its height and
+    /// keeping its place as days arrive.
+    private func scroller<C: View>(_ days: [CalendarText.Day], @ViewBuilder content: () -> C) -> some View {
+        NotchScroll { content() }
             .scrollPosition(id: $top, anchor: .top)
             .coordinateSpace(name: Self.space)
             .background(
@@ -211,7 +282,6 @@ private struct CalendarList: View {
                     DispatchQueue.main.async { top = j }
                 }
             }
-        }
     }
 
     /// Days asked for that way have not come yet.
@@ -294,6 +364,43 @@ private struct DaySection: View, Equatable {
                 EventRow(event: e, nowMs: now) { model.calendarPage = .event(e.key) }
             }
         }
+    }
+}
+
+/// Island: one day of the list as a card, its day as the eyebrow and its
+/// events as hairline rows. Equatable like `DaySection`.
+private struct DayCard: View, Equatable {
+    let day: CalendarText.Day
+    let now: Int
+    let loaded: Bool
+    let model: PanelState
+
+    static func == (a: Self, b: Self) -> Bool {
+        a.day == b.day && a.now == b.now && a.loaded == b.loaded && a.model === b.model
+    }
+
+    /// "Today · Sat 12"; a named date stays as it is.
+    private var eyebrow: String {
+        let l = CalendarText.circleLabel(dayStartMs: day.startMs)
+        return day.title.contains(l.day) ? day.title : "\(day.title) \u{00B7} \(l.weekday) \(l.day)"
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: NSpace.s) {
+            CardLabel(eyebrow).accessibilityAddTraits(.isHeader)
+                .padding(.horizontal, NSpace.xs)
+            if day.events.isEmpty {
+                Text(verbatim: loaded ? "Nothing today" : "\u{2026}")
+                    .nfont(.body).foregroundStyle(NT.text3)
+                    .padding(.horizontal, NSpace.xs)
+            } else {
+                HairlineRows(day.events, spacing: NSpace.xxs) { e in
+                    EventRow(event: e, nowMs: now, stacked: true) { model.calendarPage = .event(e.key) }
+                }
+            }
+        }
+        .padding(.horizontal, NSpace.s).padding(.vertical, NSpace.m)
+        .frame(maxWidth: .infinity, alignment: .topLeading)
     }
 }
 
@@ -523,6 +630,9 @@ private struct StripFrameReporter: View {
 private struct EventRow: View {
     let event: CalendarEvent
     let nowMs: Int
+    /// Island's half-width day card: the times under the title, not in a
+    /// column of their own.
+    var stacked = false
     let open: () -> Void
 
     var body: some View {
@@ -530,6 +640,62 @@ private struct EventRow: View {
         let running = event.startMs <= nowMs && !ended
         let times = event.allDay ? "All day" : CalendarText.timeRange(startMs: event.startMs, endMs: event.endMs)
         Button(action: open) {
+            if stacked {
+                stackedRow(times: times, ended: ended, running: running)
+            } else {
+                row(times: times, ended: ended, running: running)
+            }
+        }
+        .buttonStyle(.plain)
+        .help("Show this event")
+        .accessibilityLabel(
+            Text(
+                verbatim: [
+                    event.title, times,
+                    CalendarText.place(event),
+                    ended ? "ended" : running ? "now" : "starts \(Format.startsIn(startMs: event.startMs, nowMs: nowMs))",
+                ].filter { !$0.isEmpty }.joined(separator: ", ")
+            )
+        )
+        .accessibilityHint(Text(verbatim: "Opens the event"))
+    }
+
+    @ViewBuilder private func when(ended: Bool, running: Bool) -> some View {
+        if ended || running && event.allDay {
+            EmptyView()
+        } else if running {
+            Text(verbatim: "Now").nfont(.captionStrong).foregroundStyle(NT.accentText)
+        } else {
+            Text(verbatim: Format.startsIn(startMs: event.startMs, nowMs: nowMs))
+                .nfont(.caption).monospacedDigit().foregroundStyle(NT.text3).lineLimit(1).fixedSize()
+        }
+    }
+
+    private func stackedRow(times: String, ended: Bool, running: Bool) -> some View {
+        let place = CalendarText.place(event)
+        return HStack(spacing: NSpace.s) {
+            Capsule().fill(event.color.map(NT.color) ?? NT.text3)
+                .frame(width: 3, height: 30)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: NSpace.xxs) {
+                VText(event.title).nfont(.emphasis).foregroundStyle(ended ? NT.text2 : NT.text1).lineLimit(1)
+                Text(verbatim: place.isEmpty ? times : "\(times) \u{00B7} \(place)")
+                    .nfont(.caption).monospacedDigit()
+                    .foregroundStyle(running && !event.allDay ? NT.accentText : NT.text3)
+                    .lineLimit(1)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            when(ended: ended, running: running)
+            Image(systemName: "chevron.right").glyph(NGlyph.small).foregroundStyle(NT.text3)
+                .accessibilityHidden(true)
+        }
+        .padding(.horizontal, NSpace.xs)
+        .frame(minHeight: 34)
+        .contentShape(Rectangle())
+        .rowHover(inset: 0)
+    }
+
+    private func row(times: String, ended: Bool, running: Bool) -> some View {
             HStack(spacing: NSpace.m) {
                 Capsule().fill(event.color.map(NT.color) ?? NT.text3)
                     .frame(width: 3, height: 26)
@@ -549,14 +715,7 @@ private struct EventRow: View {
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                if ended || running && event.allDay {
-                    EmptyView()
-                } else if running {
-                    Text(verbatim: "Now").nfont(.captionStrong).foregroundStyle(NT.accentText)
-                } else {
-                    Text(verbatim: Format.startsIn(startMs: event.startMs, nowMs: nowMs))
-                        .nfont(.caption).monospacedDigit().foregroundStyle(NT.text3).lineLimit(1).fixedSize()
-                }
+                when(ended: ended, running: running)
                 Image(systemName: "chevron.right").glyph(NGlyph.small).foregroundStyle(NT.text3)
                     .accessibilityHidden(true)
             }
@@ -564,19 +723,6 @@ private struct EventRow: View {
             .frame(minHeight: 34)
             .contentShape(Rectangle())
             .rowHover(inset: 0)
-        }
-        .buttonStyle(.plain)
-        .help("Show this event")
-        .accessibilityLabel(
-            Text(
-                verbatim: [
-                    event.title, times,
-                    CalendarText.place(event),
-                    ended ? "ended" : running ? "now" : "starts \(Format.startsIn(startMs: event.startMs, nowMs: nowMs))",
-                ].filter { !$0.isEmpty }.joined(separator: ", ")
-            )
-        )
-        .accessibilityHint(Text(verbatim: "Opens the event"))
     }
 }
 
@@ -588,7 +734,6 @@ private struct EventPage: View {
     let key: String
 
     @Environment(\.clockOffsetMs) private var offset
-    @Environment(\.floatingCards) private var floating
     @State private var error: String?
     @State private var busy = false
     @State private var copied = false
@@ -600,12 +745,10 @@ private struct EventPage: View {
     }
 
     var body: some View {
-        Group {
-            if floating {
-                cards.detailPage(back: back)
-            } else {
-                page
-            }
+        IslandOr {
+            card.detailPage(back: back)
+        } attached: {
+            page
         }
         .onAppear(perform: request)
         .onChange(of: key) { _, _ in
@@ -625,81 +768,78 @@ private struct EventPage: View {
             organizer: "", attendees: [], attendeesMore: 0, recurring: false, canEdit: false)
     }
 
-    /// Island: a title bar, then When, Where and Guests on cards of their
-    /// own, the notes under them.
-    private var cards: some View {
-        VStack(alignment: .leading, spacing: ModuleGrid.gap) {
-            header
-                .padding(.horizontal, NSpace.l)
-                .frame(height: 40)
-                .module(radius: ModuleGrid.rowRadius)
-            if let error {
-                WarningText(text: error).nfont(.caption).padding(.horizontal, NSpace.xs)
-            }
-            if let d = shown {
-                HStack(spacing: ModuleGrid.gap) {
-                    VStack(alignment: .leading, spacing: NSpace.xxs) { whenCard(d) }.floatingCard(padding: NSpace.l)
-                    VStack(alignment: .leading, spacing: NSpace.xxs) { whereCard(d) }.floatingCard(padding: NSpace.l)
-                    VStack(alignment: .leading, spacing: NSpace.xxs) { guestsCard(d) }.floatingCard(padding: NSpace.l)
-                }
-                .frame(height: 104)
-                VStack(alignment: .leading, spacing: NSpace.xxs) {
-                    cardLabel("Notes")
-                    if d.notes.isEmpty {
-                        Text(verbatim: "No notes").nfont(.body).foregroundStyle(NT.text3)
-                    } else {
-                        NotchScroll {
-                            Text(verbatim: d.notes).nfont(.body).foregroundStyle(NT.text2)
-                                .fixedSize(horizontal: false, vertical: true)
-                                .textSelection(.enabled)
-                            if d.notesTruncated {
-                                Text(verbatim: "The rest is in Calendar.").nfont(.caption).foregroundStyle(NT.text3)
-                            }
-                        }
+    /// Island: the event is one card. Its title (with the calendar's
+    /// colour), Edit and Delete head it, the calendar and repeat note under
+    /// the title; then When | Where | Guests split by thin lines, and the
+    /// notes at the bottom.
+    private var card: some View {
+        VStack(alignment: .leading, spacing: NSpace.s) {
+            VStack(alignment: .leading, spacing: NSpace.xxs) {
+                HStack(spacing: NSpace.s) {
+                    if let hex = shown?.color {
+                        Circle().fill(NT.color(hex)).frame(width: 8, height: 8).accessibilityHidden(true)
                     }
+                    title
+                    actions
                 }
-                .floatingCard(padding: NSpace.l)
+                if let d = shown, !subtitle(d).isEmpty {
+                    VText(subtitle(d)).nfont(.caption).foregroundStyle(NT.text3).lineLimit(1)
+                }
+            }
+            if let error {
+                WarningText(text: error).nfont(.caption)
+            }
+            Hairline()
+            if let d = shown {
+                HStack(alignment: .top, spacing: NSpace.m) {
+                    VStack(alignment: .leading, spacing: NSpace.xxs) { whenColumn(d) }
+                        .frame(maxWidth: .infinity, alignment: .topLeading)
+                    VHairline()
+                    VStack(alignment: .leading, spacing: NSpace.xxs) { whereColumn(d) }
+                        .frame(maxWidth: .infinity, alignment: .topLeading)
+                    VHairline()
+                    VStack(alignment: .leading, spacing: NSpace.xxs) { guestsColumn(d) }
+                        .frame(maxWidth: .infinity, alignment: .topLeading)
+                }
+                .frame(maxHeight: .infinity, alignment: .top)
+                Hairline()
+                notesLine(d)
             } else {
                 EmptyState(
                     symbol: "calendar.badge.minus", title: "This event is not listed any more",
-                    hint: "It was deleted or moved, or it has ended."
-                )
-                .floatingCard(alignment: .center)
+                    hint: "It was deleted or moved, or it has ended.")
             }
         }
+        .floatingCard()
+    }
+
+    /// The calendar's name, and the repeat or guests note.
+    private func subtitle(_ d: EventDetail) -> String {
+        var parts: [String] = []
+        if !d.calendar.isEmpty { parts.append(d.calendar) }
+        if d.recurring { parts.append(CalendarText.repeatsNote) }
+        if !d.canEdit && !d.attendees.isEmpty { parts.append("Has guests: change it in Calendar, which tells them.") }
+        return parts.joined(separator: " \u{00B7} ")
     }
 
     private func cardLabel(_ text: String) -> some View {
         Text(verbatim: text).nfont(.caption).foregroundStyle(NT.text3)
     }
 
-    @ViewBuilder private func whenCard(_ d: EventDetail) -> some View {
+    @ViewBuilder private func whenColumn(_ d: EventDetail) -> some View {
         cardLabel("When")
         VText(
             CalendarText.when(
                 startMs: d.startMs, endMs: d.endMs, nowMs: nowMs(Date(), offset: offset),
                 allDay: listed?.allDay ?? false)
         )
-        .nfont(.body).foregroundStyle(NT.text1).lineLimit(2)
-        if d.recurring {
-            Text(verbatim: CalendarText.repeatsNote).nfont(.caption).foregroundStyle(NT.text3).lineLimit(2)
-        }
-        if !d.calendar.isEmpty {
-            HStack(spacing: NSpace.xs) {
-                if let hex = d.color {
-                    Circle().fill(NT.color(hex)).frame(width: 7, height: 7).accessibilityHidden(true)
-                }
-                VText(d.calendar).nfont(.caption).foregroundStyle(NT.text2).lineLimit(1)
-            }
-            .padding(.top, NSpace.xxs)
-        }
+        .nfont(.body).foregroundStyle(NT.text1).lineLimit(3)
     }
 
-    @ViewBuilder private func whereCard(_ d: EventDetail) -> some View {
+    @ViewBuilder private func whereColumn(_ d: EventDetail) -> some View {
         cardLabel("Where")
         VText(d.location.isEmpty ? "\u{2013}" : d.location).nfont(.body).foregroundStyle(NT.text1).lineLimit(2)
         if !d.url.isEmpty {
-            cardLabel("Link").padding(.top, NSpace.xxs)
             HStack(spacing: NSpace.s) {
                 Text(verbatim: d.url).nfont(.caption).foregroundStyle(NT.text2)
                     .lineLimit(1).truncationMode(.middle)
@@ -709,18 +849,25 @@ private struct EventPage: View {
                     copied = true
                     DispatchQueue.main.asyncAfter(deadline: .now() + 2) { copied = false }
                 }
+                .fixedSize()
                 .help("Copy the link. LiteNotch does not open links from invitations.")
             }
+            .padding(.top, NSpace.xs)
         }
     }
 
-    @ViewBuilder private func guestsCard(_ d: EventDetail) -> some View {
+    @ViewBuilder private func guestsColumn(_ d: EventDetail) -> some View {
         cardLabel(d.attendees.count + d.attendeesMore == 1 ? "Guest" : "Guests")
         if d.attendees.isEmpty {
             VText(d.organizer.isEmpty ? "Just you" : d.organizer).nfont(.body).foregroundStyle(NT.text1).lineLimit(1)
         } else {
             NotchScroll {
                 VStack(alignment: .leading, spacing: NSpace.xxs) {
+                    // Only when the organizer is not already one of the
+                    // guests, where their label says so.
+                    if !d.organizer.isEmpty && !d.attendees.contains(where: { $0.name == d.organizer }) {
+                        VText("\(d.organizer) (organizer)").nfont(.body).foregroundStyle(NT.text1).lineLimit(1)
+                    }
                     ForEach(Array(d.attendees.enumerated()), id: \.offset) { _, a in
                         AttendeeLabel(attendee: a, organizer: d.organizer)
                     }
@@ -731,6 +878,32 @@ private struct EventPage: View {
             }
         }
     }
+
+    /// The notes, a line or two; the rest scrolls.
+    @ViewBuilder private func notesLine(_ d: EventDetail) -> some View {
+        if d.notes.isEmpty {
+            Text(verbatim: "No notes").nfont(.caption).foregroundStyle(NT.text3)
+        } else {
+            NotchScroll {
+                HStack(alignment: .firstTextBaseline, spacing: NSpace.xs) {
+                    cardLabel("Notes")
+                    VStack(alignment: .leading, spacing: NSpace.xxs) {
+                        Text(verbatim: d.notes).nfont(.caption).foregroundStyle(NT.text2)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .textSelection(.enabled)
+                        if d.notesTruncated {
+                            Text(verbatim: "The rest is in Calendar.").nfont(.caption).foregroundStyle(NT.text3)
+                        }
+                    }
+                }
+            }
+            .frame(height: Self.notesHeight, alignment: .top)
+            .clipped()
+        }
+    }
+
+    /// Two lines of notes; more scroll.
+    private static let notesHeight: CGFloat = 32
 
     private var page: some View {
         VStack(alignment: .leading, spacing: NSpace.s) {
@@ -768,32 +941,40 @@ private struct EventPage: View {
 
     private var header: some View {
         HStack(spacing: NSpace.s) {
-            if !floating { BackButton(action: back) }
-            VText(detail?.title ?? listed?.title ?? "Event")
-                .nfont(.title).foregroundStyle(NT.text1).lineLimit(1)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            if let d = detail {
-                if d.canEdit {
-                    TextPill(title: "Edit", height: NControl.small) {
-                        model.requestKeyboard(true)
-                        model.calendarPage = .edit(key)
-                    }
-                    .help("Change the title, time or place")
-                    TextPill(title: "Delete", tint: busy ? NT.text3 : NT.text2, height: NControl.small) {
-                        model.ask(DeleteConfirm(DeleteText.event(title: d.title, recurring: d.recurring)) { delete(d) })
-                    }
-                    .disabled(busy)
-                    .help(d.recurring ? "Delete this occurrence; the others stay" : "Delete it from your calendar")
-                } else {
-                    TextPill(title: "Open Calendar", height: NControl.small) {
-                        model.app?.calendarEditor?.showInCalendar(startMs: d.startMs)
-                    }
-                    .help("An event with guests, or in a calendar that cannot be changed here")
+            BackButton(action: back)
+            title
+            actions
+        }
+        .padding(.leading, -6)
+        .padding(.trailing, NSpace.xs)
+    }
+
+    private var title: some View {
+        VText(detail?.title ?? listed?.title ?? "Event")
+            .nfont(.title).foregroundStyle(NT.text1).lineLimit(1)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    @ViewBuilder private var actions: some View {
+        if let d = detail {
+            if d.canEdit {
+                TextPill(title: "Edit", height: NControl.small) {
+                    model.requestKeyboard(true)
+                    model.calendarPage = .edit(key)
                 }
+                .help("Change the title, time or place")
+                TextPill(title: "Delete", tint: busy ? NT.text3 : NT.text2, height: NControl.small) {
+                    model.ask(DeleteConfirm(DeleteText.event(title: d.title, recurring: d.recurring)) { delete(d) })
+                }
+                .disabled(busy)
+                .help(d.recurring ? "Delete this occurrence; the others stay" : "Delete it from your calendar")
+            } else {
+                TextPill(title: "Open Calendar", height: NControl.small) {
+                    model.app?.calendarEditor?.showInCalendar(startMs: d.startMs)
+                }
+                .help("An event with guests, or in a calendar that cannot be changed here")
             }
         }
-        .padding(.leading, floating ? 0 : -6)
-        .padding(.trailing, floating ? 0 : NSpace.xs)
     }
 
     private func delete(_ d: EventDetail) {
@@ -1012,6 +1193,7 @@ private struct EventForm: View {
                 .padding(.bottom, NSpace.xs)
             }
         }
+        .block()
         .onAppear {
             // The keyboard only after a click (New event, Edit, a field):
             // never because the panel opened on this page by hovering.

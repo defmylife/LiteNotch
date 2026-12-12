@@ -4,13 +4,44 @@ struct AgentsTab: View {
     let vm: ViewModel
     @ObservedObject var model: PanelState
     @Environment(\.clockOffsetMs) private var offset
-    @Environment(\.floatingCards) private var floating
 
     private var send: (ShellCommand) -> Void { model.send }
     private var anyConnected: Bool { AgentsText.anyConnected(vm.agents) }
 
     var body: some View {
-        VStack(spacing: floating ? NSpace.l : NSpace.m) {
+        // Island: Sessions | Usage is in the tab bar, so the page is only
+        // its cards.
+        IslandOr { islandBody } attached: { attachedBody }
+    }
+
+    @ViewBuilder private var islandBody: some View {
+        switch model.agentsPane {
+        case .sessions:
+            if vm.agents.sessions.isEmpty {
+                empty.block(alignment: .center)
+            } else {
+                sessionCards
+            }
+        case .usage:
+            usagePane
+        }
+    }
+
+    private var usagePane: some View {
+        UsagePane(
+            usage: vm.usage, statusline: vm.agents.statuslineInstalled, send: send,
+            detail: model.usageDetail, showDetail: { [model] in model.usageDetail = $0 }
+        )
+        // Looking at the limits is a reason to read them (at most
+        // every 3 minutes, and only with the reading turned on).
+        .onAppear {
+            if vm.settings.agent.oauthUsage { model.refreshClaudeCodeLogin(force: false) }
+            model.app?.antigravity.refresh()
+        }
+    }
+
+    private var attachedBody: some View {
+        VStack(spacing: NSpace.m) {
             HStack(spacing: NSpace.m) {
                 SegmentedPill(
                     options: [(AgentsPane.sessions, "Sessions"), (AgentsPane.usage, "Usage")],
@@ -27,16 +58,10 @@ struct AgentsTab: View {
                 if vm.agents.sessions.isEmpty {
                     empty
                 } else {
-                    sessions
+                    sessionList
                 }
             case .usage:
-                UsagePane(usage: vm.usage, statusline: vm.agents.statuslineInstalled, send: send)
-                    // Looking at the limits is a reason to read them (at most
-                    // every 3 minutes, and only with the reading turned on).
-                    .onAppear {
-                        if vm.settings.agent.oauthUsage { model.refreshClaudeCodeLogin(force: false) }
-                        model.app?.antigravity.refresh()
-                    }
+                usagePane
             }
         }
     }
@@ -63,10 +88,6 @@ struct AgentsTab: View {
         .help("Opens Settings \u{203A} Agents, with every agent LiteNotch can connect to")
     }
 
-    @ViewBuilder private var sessions: some View {
-        if floating { sessionCards } else { sessionList }
-    }
-
     /// Island: one card per session, three across; more scroll sideways.
     private var sessionCards: some View {
         let now = nowMs(Date(), offset: offset)
@@ -83,6 +104,12 @@ struct AgentsTab: View {
                     .buttonStyle(.plain)
                     .frame(width: ModuleGrid.third)
                     .help(s.app == nil ? "Its terminal is not known yet" : "Show this session\u{2019}s window")
+                }
+                // Sessions came in, but no agent is connected: the way in.
+                if !anyConnected {
+                    connectButton
+                        .floatingCard(alignment: .center)
+                        .frame(width: ModuleGrid.third)
                 }
             }
         }
@@ -198,6 +225,29 @@ enum UsageText {
     static let costHint =
         "What this use would cost at API list prices, from the agents\u{2019} own logs. A plan bills differently; Gemini has no price here."
     static let codexWaiting = "Limits reset. They update after Codex\u{2019}s next reply."
+
+    /// The first reset still to come among a card's windows ("resets in
+    /// 1h 59m"), "reset" when all have passed, nil when none is known.
+    static func nextReset(_ resets: [Int?], nowMs: Int) -> String? {
+        let known = resets.compactMap { $0 }
+        guard !known.isEmpty else { return nil }
+        guard let next = known.filter({ $0 > nowMs }).min() else { return "reset" }
+        return Format.resetsIn(resetsAtMs: next, nowMs: nowMs)
+    }
+
+    /// The weekday of the busiest day ("Wednesday"), in tokens or cost;
+    /// nil when the week is empty.
+    static func busiest(_ days: [UsageDay], cost: Bool) -> String? {
+        let amount = { (d: UsageDay) in cost ? d.costMicros : d.tokens }
+        guard let top = days.max(by: { amount($0) < amount($1) }), amount(top) > 0 else { return nil }
+        return weekday.string(from: Date(timeIntervalSince1970: Double(top.dayStartMs) / 1000 + 12 * 3600))
+    }
+
+    private static let weekday: DateFormatter = {
+        let f = DateFormatter()
+        f.setLocalizedDateFormatFromTemplate("EEEE")
+        return f
+    }()
 }
 
 /// Limits on the left, one group per agent that reports them; Claude
@@ -207,15 +257,19 @@ struct UsagePane: View {
     /// Whether LiteNotch is Claude Code's status line; nil when unknown.
     var statusline: Bool?
     var send: (ShellCommand) -> Void = { _ in }
+    /// Island: the level below, models and projects this week.
+    var detail = false
+    /// Island: opens (true) or closes (false) the level below.
+    var showDetail: (Bool) -> Void = { _ in }
     /// The chart's unit: tokens or estimated cost. Not saved.
     @State private var chartCost = false
     /// The bar under the pointer; its day replaces the legend.
     @State private var hoveredDay: Int?
     /// Models and projects over the seven days instead of today.
     @State private var sharesWeek = false
+    /// Island's level below: today instead of this week.
+    @State private var detailToday = false
     @Environment(\.clockOffsetMs) private var offset
-    /// Island: each limit, the week and each list on a card of its own.
-    @Environment(\.floatingCards) private var floating
 
     private var hasClaudeLimits: Bool {
         usage.fiveHour != nil || usage.sevenDay != nil || usage.web.contains { $0.id == ClaudeAppSignIn.accountId }
@@ -223,8 +277,16 @@ struct UsagePane: View {
     private var hasCodexLimits: Bool { usage.codex?.primary != nil || usage.codex?.secondary != nil }
     private var antigravityGroups: [QuotaGroup] { usage.antigravity?.groups.filter { !$0.windows.isEmpty } ?? [] }
 
+    private var isEmpty: Bool {
+        !hasClaudeLimits && !hasCodexLimits && antigravityGroups.isEmpty && !Format.hasTokenData(usage)
+    }
+
     var body: some View {
-        if !hasClaudeLimits && !hasCodexLimits && antigravityGroups.isEmpty && !Format.hasTokenData(usage) {
+        IslandOr { islandBody } attached: { attachedBody }
+    }
+
+    @ViewBuilder private var attachedBody: some View {
+        if isEmpty {
             if statusline == true {
                 EmptyState(
                     symbol: "chart.bar", title: "No usage yet",
@@ -238,37 +300,257 @@ struct UsagePane: View {
                 .padding(.horizontal, 40)
             }
         } else {
-            if floating {
-                HStack(alignment: .top, spacing: ModuleGrid.gap) {
-                    limits.frame(width: ModuleGrid.third)
-                    breakdownCards
-                }
-            } else {
-                HStack(alignment: .top, spacing: NPanel.leadCardGap) {
-                    limits.frame(width: NPanel.leadCardWidth)
-                    breakdown.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                }
+            HStack(alignment: .top, spacing: NPanel.leadCardGap) {
+                limits.frame(width: NPanel.leadCardWidth)
+                breakdown.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             }
         }
     }
 
-    // MARK: Limits
+    // MARK: Island (D2)
 
-    @ViewBuilder private var limits: some View {
-        if floating {
-            NotchScroll {
-                VStack(alignment: .leading, spacing: ModuleGrid.gap) {
-                    limitBlocks(nowMs(Date(), offset: offset))
+    /// Island: a card per agent's limits (two across, more scroll
+    /// sideways), the week on one card under them; the models and
+    /// projects one level down (`detail`).
+    @ViewBuilder private var islandBody: some View {
+        if isEmpty {
+            Group {
+                if statusline == true {
+                    EmptyState(
+                        symbol: "chart.bar", title: "No usage yet",
+                        hint: "\(UsageText.waiting)\n\(UsageText.tokensHint)")
+                } else {
+                    EmptyState(symbol: "chart.bar", title: "No usage yet", hint: UsageText.offer) {
+                        showLimitsButton
+                    }
                 }
             }
+            .padding(.horizontal, 40)
+            .block(alignment: .center)
+        } else if detail {
+            HStack(alignment: .top, spacing: ModuleGrid.gap) {
+                shareCard("By model", detailToday ? usage.models : usage.weekModels)
+                shareCard("By project", detailToday ? usage.projects : usage.weekProjects)
+            }
+            .detailPage(back: { showDetail(false) })
         } else {
-            Card(padding: 12, expand: true) {
-                NotchScroll {
-                    VStack(alignment: .leading, spacing: NSpace.l) {
-                        limitBlocks(nowMs(Date(), offset: offset))
+            let now = nowMs(Date(), offset: offset)
+            VStack(spacing: ModuleGrid.gap) {
+                SideScroll {
+                    HStack(alignment: .top, spacing: ModuleGrid.gap) {
+                        islandLimitCards(now)
                     }
-                    .frame(maxWidth: .infinity, alignment: .topLeading)
                 }
+                .fixedSize(horizontal: false, vertical: true)
+                // More cards than fit scroll; the row never widens the page.
+                .frame(width: ModuleGrid.contentWidth, alignment: .leading)
+                weekCard
+            }
+        }
+    }
+
+    private var limitCardCount: Int {
+        1 + (usage.web.contains { $0.id == ClaudeAppSignIn.accountId } ? 1 : 0) + (hasCodexLimits ? 1 : 0)
+            + antigravityGroups.count
+    }
+
+    /// Claude Code, Claude Desktop, Codex and each Antigravity group, a
+    /// card each: the name and the next reset over two bars.
+    @ViewBuilder private func islandLimitCards(_ now: Int) -> some View {
+        let width = limitCardCount == 1 ? ModuleGrid.contentWidth : ModuleGrid.width(2)
+        limitCard("Claude Code", resets: [usage.fiveHour?.resetsAtMs, usage.sevenDay?.resetsAtMs], now: now) {
+            if let w = usage.fiveHour { islandWindowRow("5-hour", w.usedPct, w.resetsAtMs, 300, now) }
+            if let w = usage.sevenDay { islandWindowRow("7-day", w.usedPct, w.resetsAtMs, 10_080, now) }
+            if !hasClaudeLimits {
+                Text(verbatim: statusline == true ? UsageText.waiting : UsageText.offer)
+                    .nfont(.caption).foregroundStyle(NT.text3).fixedSize(horizontal: false, vertical: true)
+                if statusline != true { showLimitsButton }
+            }
+        }
+        .frame(width: width)
+        if let app = usage.web.first(where: { $0.id == ClaudeAppSignIn.accountId }) {
+            limitCard("Claude Desktop", resets: [app.fiveHour?.resetsAtMs, app.sevenDay?.resetsAtMs], now: now) {
+                if let w = app.fiveHour { islandWindowRow("5-hour", w.usedPct, w.resetsAtMs, 300, now) }
+                if let w = app.sevenDay { islandWindowRow("7-day", w.usedPct, w.resetsAtMs, 10_080, now) }
+                if app.fiveHour == nil && app.sevenDay == nil {
+                    Text(verbatim: app.error ?? "Read when you come to Claude Desktop.")
+                        .nfont(.caption).foregroundStyle(app.error != nil ? NT.deny : NT.text3)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .frame(width: width)
+        }
+        if let codex = usage.codex, hasCodexLimits {
+            let windows = [codex.primary, codex.secondary].compactMap { $0 }
+            limitCard("Codex", resets: windows.map(\.resetsAtMs), now: now) {
+                // Readings come only with Codex's replies: after a quiet
+                // spell every window has reset since.
+                if windows.allSatisfy({ ($0.resetsAtMs ?? Int.max) <= now }) {
+                    Text(verbatim: UsageText.codexWaiting)
+                        .nfont(.caption).foregroundStyle(NT.text3)
+                        .fixedSize(horizontal: false, vertical: true)
+                } else {
+                    ForEach(Array(windows.enumerated()), id: \.offset) { _, w in
+                        islandWindowRow(Format.windowName(minutes: w.windowMins), w.usedPct, w.resetsAtMs, w.windowMins, now)
+                    }
+                }
+            }
+            .frame(width: width)
+        }
+        // Models in a group share its two limits: a card per group.
+        ForEach(Array(antigravityGroups.enumerated()), id: \.offset) { _, g in
+            limitCard("Antigravity \u{00B7} \(g.name)", resets: g.windows.map(\.resetsAtMs), now: now) {
+                ForEach(Array(g.windows.enumerated()), id: \.offset) { _, w in
+                    islandWindowRow(Format.windowName(minutes: w.windowMins), w.usedPct, w.resetsAtMs, w.windowMins, now)
+                }
+            }
+            .frame(width: width)
+        }
+    }
+
+    private func limitCard<Content: View>(
+        _ title: String, resets: [Int?], now: Int, @ViewBuilder content: () -> Content
+    ) -> some View {
+        VStack(alignment: .leading, spacing: NSpace.s) {
+            HStack(spacing: NSpace.s) {
+                CardLabel(title, strong: true)
+                Spacer(minLength: NSpace.xs)
+                if let r = UsageText.nextReset(resets, nowMs: now) {
+                    Text(verbatim: r).nfont(.caption).foregroundStyle(NT.text3).lineLimit(1).fixedSize()
+                }
+            }
+            content()
+        }
+        // Tighter above and below, so the week's bars get the height.
+        .padding(.horizontal, ModuleGrid.pad)
+        .padding(.vertical, NSpace.s)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .module()
+    }
+
+    /// One window: its name and share over a bar; the reset is in the
+    /// card's heading and the tooltip.
+    private func islandWindowRow(_ title: String, _ pct: Double, _ resetsAt: Int?, _ windowMins: Int, _ now: Int)
+        -> some View
+    {
+        let reset = resetsAt.map { $0 <= now } ?? false
+        let elapsed = UsageGauge.elapsed(resetsAtMs: resetsAt, windowMins: windowMins, nowMs: now)
+        return VStack(alignment: .leading, spacing: NSpace.xs) {
+            HStack(spacing: NSpace.s) {
+                Text(verbatim: title).nfont(.emphasis).foregroundStyle(NT.text1)
+                Spacer(minLength: NSpace.xs)
+                Text(verbatim: reset ? "\u{2013}" : Format.percent(pct))
+                    .nfont(.emphasis).monospacedDigit().foregroundStyle(NT.text1)
+            }
+            ProgressBar(value: reset ? 0 : pct / 100, tint: tint(pct), marker: elapsed)
+        }
+        .accessibilityElement(children: .combine)
+        .help(
+            resetsAt.map {
+                "\(Format.percent(pct)) used, resets \(Date(timeIntervalSince1970: Double($0) / 1000).formatted(date: .abbreviated, time: .shortened))"
+            } ?? "\(Format.percent(pct)) used")
+    }
+
+    /// The week: the unit switch and the total, the chart, the busiest
+    /// day and the way one level down.
+    @ViewBuilder private var weekCard: some View {
+        if Format.hasTokenData(usage) {
+            let weekTokens = usage.week.reduce(0) { $0 + $1.tokens }
+            let weekCost = usage.week.reduce(0) { $0 + $1.costMicros }
+            VStack(alignment: .leading, spacing: NSpace.xs) {
+                HStack(spacing: NSpace.s) {
+                    SegmentedPill(
+                        options: [(false, "Tokens"), (true, "Cost")], selection: $chartCost,
+                        label: "Chart unit", height: NControl.small)
+                    Text(verbatim: "this week").nfont(.body).foregroundStyle(NT.text2).fixedSize()
+                    Spacer(minLength: NSpace.m)
+                    Text(verbatim: chartCost ? Format.cost(micros: weekCost) : Format.tokens(weekTokens))
+                        .nfont(.heading).monospacedDigit().foregroundStyle(NT.accentText).fixedSize()
+                }
+                .help(UsageText.costHint)
+                if !usage.week.isEmpty {
+                    GeometryReader { g in
+                        // The chart's labels take 28 pt; the bars the rest.
+                        WeekChart(
+                            days: usage.week, cost: chartCost, hovered: $hoveredDay,
+                            barHeight: max(NSpace.s, g.size.height - 28))
+                    }
+                }
+                HStack(spacing: NSpace.s) {
+                    if let i = hoveredDay, usage.week.indices.contains(i) {
+                        DayDetail(day: usage.week[i], cost: chartCost)
+                    } else if let day = UsageText.busiest(usage.week, cost: chartCost) {
+                        Text(verbatim: "Most on \(day)").nfont(.caption).foregroundStyle(NT.text3).lineLimit(1)
+                    }
+                    Spacer(minLength: NSpace.s)
+                    Button {
+                        showDetail(true)
+                    } label: {
+                        Text(verbatim: "By model and project \u{203A}")
+                            .nfont(.captionStrong).foregroundStyle(NT.accentText).fixedSize()
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .help("Where the tokens went (or swipe down)")
+                }
+            }
+            .padding(.horizontal, ModuleGrid.pad)
+            .padding(.vertical, NSpace.s)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .module()
+        } else {
+            Text(verbatim: UsageText.tokensHint)
+                .nfont(.body).foregroundStyle(NT.text3)
+                .multilineTextAlignment(.center)
+                .floatingCard(alignment: .center)
+        }
+    }
+
+    /// Island's level below: one list card, a hairline between rows.
+    private func shareCard(_ title: String, _ items: [UsageShare]) -> some View {
+        VStack(alignment: .leading, spacing: NSpace.s) {
+            HStack(spacing: NSpace.s) {
+                CardLabel(title, strong: true)
+                Spacer(minLength: NSpace.xs)
+                Button {
+                    detailToday.toggle()
+                } label: {
+                    Text(verbatim: detailToday ? "today" : "this week")
+                        .nfont(.caption).foregroundStyle(NT.text3).fixedSize()
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help(detailToday ? "Show this week" : "Show today")
+            }
+            if items.isEmpty {
+                Text(verbatim: detailToday ? "Nothing yet today" : "Nothing in 7 days")
+                    .nfont(.caption).foregroundStyle(NT.text3)
+            } else {
+                NotchScroll {
+                    HairlineRows(items) { s in
+                        HStack(spacing: NSpace.s) {
+                            VText(s.name).nfont(.body).foregroundStyle(NT.text1).lineLimit(1).truncationMode(.middle)
+                            Spacer(minLength: NSpace.xs)
+                            Text(verbatim: Format.spend(tokens: s.tokens, costMicros: s.costMicros, cost: chartCost))
+                                .nfont(.emphasis).monospacedDigit().foregroundStyle(NT.text1).lineLimit(1).fixedSize()
+                        }
+                        .help(Format.shareDetail(s))
+                    }
+                }
+            }
+        }
+        .floatingCard()
+    }
+
+    // MARK: Limits
+
+    private var limits: some View {
+        Card(padding: 12, expand: true) {
+            NotchScroll {
+                VStack(alignment: .leading, spacing: NSpace.l) {
+                    limitBlocks(nowMs(Date(), offset: offset))
+                }
+                .frame(maxWidth: .infinity, alignment: .topLeading)
             }
         }
     }
@@ -288,7 +570,6 @@ struct UsagePane: View {
                 if statusline != true { showLimitsButton }
             }
         }
-        .modifier(LimitCard())
         if let app = usage.web.first(where: { $0.id == ClaudeAppSignIn.accountId }) {
             VStack(alignment: .leading, spacing: NSpace.s) {
                 SectionLabel(text: "Claude Desktop")
@@ -300,7 +581,6 @@ struct UsagePane: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
-            .modifier(LimitCard())
         }
         if let codex = usage.codex, hasCodexLimits {
             let windows = [codex.primary, codex.secondary].compactMap { $0 }
@@ -318,7 +598,6 @@ struct UsagePane: View {
                     }
                 }
             }
-            .modifier(LimitCard())
         }
         if !antigravityGroups.isEmpty {
             // Models in a group share its two limits, so each
@@ -335,7 +614,6 @@ struct UsagePane: View {
                     }
                 }
             }
-            .modifier(LimitCard())
         }
     }
 
@@ -432,67 +710,6 @@ struct UsagePane: View {
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .padding(.horizontal, NSpace.xxl)
-        }
-    }
-
-    /// Island: the week on a card two columns wide, the two lists under
-    /// it on a card each.
-    @ViewBuilder private var breakdownCards: some View {
-        if Format.hasTokenData(usage) {
-            let today = usage.week.last
-            let weekTokens = usage.week.reduce(0) { $0 + $1.tokens }
-            let weekCost = usage.week.reduce(0) { $0 + $1.costMicros }
-            let unit = { (tokens: Int, micros: Int) in
-                chartCost ? Format.cost(micros: micros) : Format.tokens(tokens)
-            }
-            NotchScroll {
-                VStack(spacing: ModuleGrid.gap) {
-                    VStack(alignment: .leading, spacing: NSpace.xs) {
-                        HStack(alignment: .center, spacing: NSpace.xs) {
-                            Text(verbatim: unit(today?.tokens ?? 0, today?.costMicros ?? 0))
-                                .nfont(.emphasis).monospacedDigit().foregroundStyle(NT.text1).fixedSize()
-                            Text(verbatim: "today").nfont(.caption).foregroundStyle(NT.text3).fixedSize()
-                            Text(verbatim: unit(weekTokens, weekCost))
-                                .nfont(.emphasis).monospacedDigit().foregroundStyle(NT.text1)
-                                .fixedSize().padding(.leading, NSpace.s)
-                            Text(verbatim: "7 days").nfont(.caption).foregroundStyle(NT.text3).fixedSize()
-                            Spacer(minLength: NSpace.m)
-                            SegmentedPill(
-                                options: [(false, "Tokens"), (true, "Cost")], selection: $chartCost,
-                                label: "Chart unit", height: NControl.small)
-                        }
-                        .help(UsageText.costHint)
-                        if !usage.week.isEmpty {
-                            WeekChart(days: usage.week, cost: chartCost, hovered: $hoveredDay, barHeight: 20)
-                        }
-                        if let i = hoveredDay, usage.week.indices.contains(i) {
-                            DayDetail(day: usage.week[i], cost: chartCost)
-                        } else {
-                            AgentLegend(totals: Format.agentTotals(usage.week), cost: chartCost)
-                        }
-                    }
-                    .padding(.horizontal, NSpace.l)
-                    .padding(.vertical, NSpace.m)
-                    .frame(maxWidth: .infinity, alignment: .topLeading)
-                    .module()
-                    HStack(alignment: .top, spacing: ModuleGrid.gap) {
-                        shares("By model", Array((sharesWeek ? usage.weekModels : usage.models).prefix(3)))
-                            .overlay(alignment: .topTrailing) {
-                                SegmentedPill(
-                                    options: [(false, "Today"), (true, "7d")], selection: $sharesWeek,
-                                    label: "Range", height: 18)
-                            }
-                            .padding(.horizontal, NSpace.l).padding(.vertical, NSpace.m).module()
-                        shares("By project", Array((sharesWeek ? usage.weekProjects : usage.projects).prefix(3)))
-                            .padding(.horizontal, NSpace.l).padding(.vertical, NSpace.m).module()
-                    }
-                }
-            }
-        } else {
-            Text(verbatim: UsageText.tokensHint)
-                .nfont(.body).foregroundStyle(NT.text3)
-                .multilineTextAlignment(.center)
-                .floatingCard(alignment: .center)
         }
     }
 
@@ -630,18 +847,6 @@ struct DayDetail: View {
             AgentLegend(totals: day.agents, cost: cost)
         }
         .lineLimit(1)
-    }
-}
-
-/// Island: one agent's limits on a card of its own.
-private struct LimitCard: ViewModifier {
-    @Environment(\.floatingCards) private var floating
-    func body(content: Content) -> some View {
-        if floating {
-            content.padding(NSpace.l).frame(maxWidth: .infinity, alignment: .leading).module()
-        } else {
-            content
-        }
     }
 }
 

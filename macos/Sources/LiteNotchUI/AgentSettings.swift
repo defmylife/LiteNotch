@@ -18,7 +18,7 @@ enum UsageNotchChoice: Hashable {
 /// up everything it can give (activity, approvals, limits) and Disconnect
 /// takes it all away, so nothing is set up in two places.
 enum AgentRowKind: String, Identifiable {
-    case claudeCode, claudeApp, codex, gemini, antigravity
+    case claudeCode, claudeApp, codex, antigravity
     var id: String { rawValue }
 
     var symbol: String {
@@ -26,7 +26,7 @@ enum AgentRowKind: String, Identifiable {
         case .claudeCode: return "terminal"
         case .claudeApp: return "macwindow"
         case .codex: return "chevron.left.forwardslash.chevron.right"
-        case .gemini, .antigravity: return "sparkle"
+        case .antigravity: return "sparkle"
         }
     }
 
@@ -41,7 +41,7 @@ enum AgentRowKind: String, Identifiable {
         case .claudeCode: return .claudeCode
         case .claudeApp: return .claudeApp
         case .codex: return .codex
-        case .gemini, .antigravity: return nil
+        case .antigravity: return nil
         }
     }
 }
@@ -62,7 +62,7 @@ struct AgentList: View {
     private func connector(_ flag: String) -> ConnectorView? { vm.agents.connectors?.first { $0.agent == flag } }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: NSpace.m) {
             claudeCodeRow
             claudeAppRow
             ForEach(vm.agents.connectors ?? []) { c in connectorRow(c) }
@@ -86,7 +86,7 @@ struct AgentList: View {
                     startClaudeCodeLimits()
                 }
             } else if !limitsOn {
-                TextPill(title: "Show limits", tint: NT.text1, height: 22) { startClaudeCodeLimits() }
+                TextPill(title: "Show limits", tint: NT.text1, height: NControl.small) { startClaudeCodeLimits() }
             } else {
                 disconnectButton {
                     model.send(.hooksUninstall)
@@ -121,7 +121,7 @@ struct AgentList: View {
 
     @ViewBuilder private func connectorRow(_ c: ConnectorView) -> some View {
         let installed = c.installed ?? false
-        let kind: AgentRowKind = c.agent == "codex" ? .codex : c.agent == "gemini" ? .gemini : .antigravity
+        let kind: AgentRowKind = c.agent == "codex" ? .codex : .antigravity
         if kind == .codex {
             row(
                 kind, name: c.name,
@@ -136,7 +136,7 @@ struct AgentList: View {
                         agent.codexUsage = true
                     }
                 } else if !agent.codexUsage {
-                    TextPill(title: "Show limits", tint: NT.text1, height: 22) { agent.codexUsage = true }
+                    TextPill(title: "Show limits", tint: NT.text1, height: NControl.small) { agent.codexUsage = true }
                 } else {
                     disconnectButton {
                         model.send(.connectorUninstall(agent: c.agent))
@@ -145,19 +145,63 @@ struct AgentList: View {
                 }
             }
         } else {
-            row(
-                kind, name: c.name,
-                caption: !c.present && !installed
-                    ? "Not found on this Mac"
-                    : (installed ? "Connected \u{00B7} activity" : "Activity") + " \u{00B7} keeps no limits",
-                dim: !c.present, showLimits: false
-            ) {
-                if installed {
-                    disconnectButton { model.send(.connectorUninstall(agent: c.agent)) }
-                } else {
-                    connectButton { model.send(.connectorInstall(agent: c.agent)) }
+            let limits = installed && agent.antigravityUsage
+            VStack(alignment: .leading, spacing: NSpace.xs) {
+                row(
+                    kind, name: c.name,
+                    caption: !installed
+                        ? (c.present ? "Sessions, approvals and limits" : "Not found on this Mac")
+                        : limits ? "Connected \u{00B7} sessions, approvals, limits" : "Connected \u{00B7} sessions, approvals",
+                    dim: !c.present, showLimits: false
+                ) {
+                    if !installed {
+                        connectButton {
+                            model.send(.connectorInstall(agent: c.agent))
+                            startAntigravityLimits()
+                        }
+                    } else if !agent.antigravityUsage {
+                        TextPill(title: "Show limits", tint: NT.text1, height: NControl.small) { startAntigravityLimits() }
+                    } else {
+                        disconnectButton {
+                            model.send(.connectorUninstall(agent: c.agent))
+                            agent.antigravityUsage = false
+                        }
+                    }
+                }
+                if limits { antigravityGroups }
+            }
+        }
+    }
+
+    private func startAntigravityLimits() {
+        agent.antigravityUsage = true
+        // The setting reaches the core first; then read.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { model.app?.antigravity.refresh(force: true) }
+    }
+
+    /// One line per model group (they have separate limits): its name,
+    /// then its 5-hour and weekly bars, in the row's right-hand column.
+    @ViewBuilder private var antigravityGroups: some View {
+        let groups = vm.usage.antigravity?.groups.filter { !$0.windows.isEmpty } ?? []
+        if groups.isEmpty {
+            Text(verbatim: AccountsText.antigravityWaiting).nfont(.caption).foregroundStyle(NT.text3)
+                .padding(.leading, 26)
+        } else {
+            VStack(alignment: .leading, spacing: NSpace.xs) {
+                ForEach(Array(groups.enumerated()), id: \.offset) { _, g in
+                    HStack(spacing: NSpace.m) {
+                        Text(verbatim: g.name).nfont(.caption).foregroundStyle(NT.text2).lineLimit(1)
+                        Spacer(minLength: NSpace.xs)
+                        ForEach(Array(g.windows.enumerated()), id: \.offset) { _, w in
+                            limitBar(
+                                LimitGauge(
+                                    label: Format.windowName(minutes: w.windowMins), usedPct: w.usedPct,
+                                    resetsAtMs: w.resetsAtMs, windowMins: w.windowMins, mark: String(g.name.prefix(1))))
+                        }
+                    }
                 }
             }
+            .padding(.leading, 26)
         }
     }
 
@@ -174,15 +218,15 @@ struct AgentList: View {
         @ViewBuilder button: () -> B
     ) -> some View {
         let reading = showLimits ? kind.limits.map { AccountsText.reading($0, vm.usage) } : nil
-        return VStack(alignment: .leading, spacing: 5) {
-            HStack(spacing: 8) {
+        return VStack(alignment: .leading, spacing: NSpace.xs) {
+            HStack(spacing: NSpace.m) {
                 Image(systemName: kind.symbol).font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(dim ? NT.text3 : NT.text2).frame(width: 18)
-                VStack(alignment: .leading, spacing: 1) {
-                    HStack(spacing: 4) {
+                VStack(alignment: .leading, spacing: NSpace.xxs) {
+                    HStack(spacing: NSpace.xs) {
                         Text(verbatim: name).nfont(.body).foregroundStyle(dim ? NT.text2 : NT.text1).lineLimit(1)
                         if AccountsText.permission(kind) != nil { infoButton(kind) }
-                        if kind.beta { BetaTag() }
+                        if kind.beta { StatusTag(title: "Beta", tone: .neutral) }
                     }
                     Text(verbatim: reading?.error ?? caption).nfont(.caption)
                         .foregroundStyle(reading?.error != nil ? NT.deny : NT.text3).lineLimit(1)
@@ -190,18 +234,8 @@ struct AgentList: View {
                 Spacer(minLength: 4)
                 if let reading, !reading.gauges.isEmpty {
                     // The panel's own bars, as in Agents › Usage.
-                    VStack(alignment: .trailing, spacing: 4) {
-                        ForEach(Array(reading.gauges.enumerated()), id: \.offset) { _, g in
-                            HStack(spacing: 5) {
-                                Text(verbatim: g.windowMins >= 1440 ? "wk" : g.label).nfont(.caption).foregroundStyle(NT.text3)
-                                ProgressBar(
-                                    value: g.usedPct / 100, tint: UsageText.limitTint(g.usedPct),
-                                    marker: UsageGauge.elapsed(g, nowMs: Int(Date().timeIntervalSince1970 * 1000))
-                                ).frame(width: 40)
-                                Text(verbatim: Format.percent(g.usedPct)).nfont(.caption).monospacedDigit()
-                                    .foregroundStyle(NT.text2).frame(width: 30, alignment: .trailing)
-                            }
-                        }
+                    VStack(alignment: .trailing, spacing: NSpace.xs) {
+                        ForEach(Array(reading.gauges.enumerated()), id: \.offset) { _, g in limitBar(g) }
                     }
                 }
                 button()
@@ -209,10 +243,24 @@ struct AgentList: View {
             if info == kind, let text = AccountsText.permission(kind) {
                 Text(verbatim: text).nfont(.caption).foregroundStyle(NT.text2)
                     .fixedSize(horizontal: false, vertical: true)
-                    .padding(8)
+                    .padding(NSpace.m)
                     .background(NT.fill, in: RoundedRectangle(cornerRadius: NT.radiusControl, style: .continuous))
                     .padding(.leading, 26)
             }
+        }
+    }
+
+    /// One limit as the panel draws it everywhere: window, bar, percent.
+    private func limitBar(_ g: LimitGauge) -> some View {
+        HStack(spacing: NSpace.xs) {
+            Text(verbatim: g.windowMins >= 1440 ? "wk" : g.windowMins == 300 ? "5h" : g.label)
+                .nfont(.caption).foregroundStyle(NT.text3)
+            let elapsed = UsageGauge.elapsed(g, nowMs: Int(Date().timeIntervalSince1970 * 1000))
+            ProgressBar(
+                value: g.usedPct / 100, tint: UsageText.limitTint(g.usedPct), marker: elapsed
+            ).frame(width: 40)
+            Text(verbatim: Format.percent(g.usedPct)).nfont(.caption).monospacedDigit()
+                .foregroundStyle(NT.text2).frame(width: 30, alignment: .trailing)
         }
     }
 
@@ -229,15 +277,17 @@ struct AgentList: View {
     }
 
     private func connectButton(_ action: @escaping () -> Void) -> some View {
-        TextPill(title: "Connect", tint: NT.onAccent, background: NT.accent, height: 22, weight: .semibold, action: action)
+        TextPill(title: "Connect", tint: NT.onAccent, background: NT.accent, height: NControl.small, weight: .semibold, action: action)
     }
 
     private func disconnectButton(_ action: @escaping () -> Void) -> some View {
-        TextPill(title: "Disconnect", tint: NT.text2, height: 22, action: action)
+        TextPill(title: "Disconnect", tint: NT.text2, height: NControl.small, action: action)
     }
 }
 
 enum AccountsText {
+    static let antigravityWaiting = "Limits show while Antigravity is open."
+
     /// What macOS will ask when the agent is connected, and what that
     /// allows; nil when it asks nothing.
     static func permission(_ kind: AgentRowKind) -> String? {
@@ -248,7 +298,10 @@ enum AccountsText {
         case .claudeCode:
             return
                 "macOS may ask whether \u{201C}security\u{201D} may use \u{201C}Claude Code-credentials\u{201D}, Claude Code\u{2019}s own login. LiteNotch only reads it to ask Anthropic for your limits; it never changes or renews it, and nothing is saved. Choose Always Allow so it doesn\u{2019}t ask each time. Other apps that use the \u{201C}security\u{201D} tool could then read it too; you can take it back in Keychain Access."
-        case .codex, .gemini, .antigravity:
+        case .antigravity:
+            return
+                "LiteNotch reads the local key Antigravity leaves in ~/.gemini/antigravity to ask Antigravity\u{2019}s own process, on this Mac, for your limits. Nothing leaves your Mac and nothing is saved. Antigravity does not document this, so an update may stop it working."
+        case .codex:
             return nil
         }
     }
@@ -279,15 +332,5 @@ enum AccountsText {
                 }
             return (g, g.isEmpty ? "Shows after Codex\u{2019}s next reply" : nil)
         }
-    }
-}
-
-/// A small "Beta" tag beside something not yet tried in the running app.
-struct BetaTag: View {
-    var body: some View {
-        Text(verbatim: "Beta").nfont(.caption).foregroundStyle(NT.text2)
-            .padding(.horizontal, 5).padding(.vertical, 1)
-            .background(NT.fill, in: Capsule())
-            .accessibilityLabel(Text(verbatim: "Beta"))
     }
 }

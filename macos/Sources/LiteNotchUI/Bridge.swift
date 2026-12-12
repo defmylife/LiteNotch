@@ -101,6 +101,10 @@ public enum ShellCommand: Equatable {
     case agentSeen(sessionId: String)
     /// The app now in front, so the closed notch can show its usage gauges.
     case frontApp(bundleId: String?)
+    /// Antigravity's quota summary, read from its local process.
+    case antigravityQuota(body: String)
+    /// Antigravity's permission preset; on Turbo its commands are not held.
+    case antigravityPermissions(preset: String)
     /// What claude.ai answered for an account: the body, or why none.
     case claudeWebUsage(account: String, body: String?, error: String?)
     /// What Anthropic's usage endpoint answered for Claude Code's login.
@@ -136,7 +140,7 @@ public enum ShellCommand: Equatable {
     /// Makes LiteNotch Claude Code's status line (wrapping the one there),
     /// which is where usage limits come from; and the reverse.
     case statuslineInstall, statuslineUninstall
-    /// Registers LiteNotch with (or removes it from) Codex, Gemini CLI or
+    /// Registers LiteNotch with (or removes it from) Codex or
     /// Antigravity; `agent` is `ConnectorView.agent`.
     case connectorInstall(agent: String)
     case connectorUninstall(agent: String)
@@ -190,6 +194,8 @@ public enum ShellCommand: Equatable {
         case .calendarRangeClose: return c("calendar_range_close")
         case .agentSeen(let id): return c("agent_seen", ["session_id": id])
         case .frontApp(let id): return c("front_app", ["bundle_id": id ?? NSNull()])
+        case .antigravityQuota(let body): return c("antigravity_quota", ["body": body])
+        case .antigravityPermissions(let preset): return c("antigravity_permissions", ["preset": preset])
         case .claudeWebUsage(let account, let body, let error):
             return c("claude_web_usage", ["account": account, "body": body ?? NSNull(), "error": error ?? NSNull()])
         case .claudeOauthUsage(let body, let error):
@@ -307,6 +313,8 @@ public final class AppModel: ObservableObject {
     @Published public private(set) var view: ViewModel?
     /// Reads Claude.ai accounts' limits (`ClaudeWeb`).
     public private(set) lazy var claudeWeb = ClaudeWebRefresher(model: self)
+    /// Reads Antigravity's limits from its local process (`AntigravityQuota`).
+    public private(set) lazy var antigravity = AntigravityQuotaReader(model: self)
     /// True while "show other apps' notifications" is on but LiteNotch has
     /// not been allowed under Privacy & Security › Accessibility.
     @Published public var accessibilityNeeded = false
@@ -497,7 +505,7 @@ public final class AppModel: ObservableObject {
             latestBanner = (b, uptime())
         }
         if before != after {
-            withAnimation(NotchPresentation.spring) { view = vm }
+            withAnimation(NMotion.spring) { view = vm }
         } else {
             view = vm
         }
@@ -995,7 +1003,7 @@ public final class PanelState: ObservableObject {
     private func setExpanded(_ value: Bool, landing land: Bool = true) {
         guard expanded != value else { return }
         if value && land { landing() }
-        withAnimation(NotchPresentation.spring) { expanded = value }
+        withAnimation(NMotion.spring) { expanded = value }
         if !value {
             keyboardRequested = false
             hoverOpenedAt = nil

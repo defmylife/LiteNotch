@@ -4,6 +4,74 @@ What changed in each release. The release workflow copies the section whose
 heading is the version (`## 0.2.4`) into the GitHub release notes, so add
 the section in the pull request that bumps the version in `Cargo.toml`.
 
+## 0.2.11-beta
+
+### New
+- **Antigravity limits**: once connected, each model group's five-hour and
+  weekly use shows in Agents › Usage, Settings › Agents and, one gauge per
+  group, in the closed notch.
+- **Spend by agent** in Agents › Usage: today's and the week's estimated
+  cost, bars stacked by agent, and a Tokens | Cost switch.
+- **Clipboard shortcut** (off by default, Settings › Clipboard): a key
+  such as ⇧⌘V opens your clipboard history at the pointer.
+
+### Improved
+- **Antigravity on Turbo** no longer holds every command in the notch, and
+  its subagents count under the session that started them.
+- Approvals name the agent that asked.
+
+### Removed
+- **Gemini CLI**, now replaced by Antigravity. An old hook left behind does
+  nothing.
+
+## 0.2.10
+
+The first stable release since 0.2.5. It brings everything from
+0.2.6-beta to 0.2.10-beta; each of those sections below has the details.
+
+### New
+- **A Calendar tab**: scroll back and ahead with a date strip, open an
+  event, add or edit your own (with link and notes).
+- **Water and stretch gauges**, **day progress**, and a **two-finger
+  swipe** between tabs and Home's cards.
+- **Usage limits in the closed notch** (off by default) for Claude Code,
+  Claude Desktop and Codex, and **Settings › Agents as one list** with a
+  Connect button per agent.
+- **Codex, Gemini CLI and Antigravity** sessions in the notch.
+- **A welcome** on first launch.
+
+### Improved
+- One spacing scale and a consistent look across the panel; on a display
+  without a notch the closed notch matches the menu bar's height.
+- Peeks and pop-ups fit their text; smoother Calendar scrolling.
+- Updates know about both Homebrew channels (stable and beta).
+
+### Fixed
+- Banners no longer leave a black band without a notch or cover the
+  camera in the Island style.
+- Approving a plan from the notch lets Claude implement it; Answer in
+  Terminal brings the terminal forward.
+- Updating no longer ends with "The application cannot be opened".
+- Usage gauges drop to 0 % when their window resets; day progress no
+  longer costs CPU in the evening; long questions show as a form.
+
+## 0.2.10-beta
+
+### Improved
+- **One spacing scale across the panel**: tabs, cards and Settings rows
+  line up the same way everywhere. Home's big card is a little narrower,
+  the usage bars a little wider, Settings rows slightly tighter.
+- **A consistent look**: text, icon and button sizes, tags, the Back
+  button, disabled controls and empty rows follow one set of rules
+  (`DESIGN.md`). Animations are shorter and turn off with Reduce Motion.
+- **Without a notch, the closed notch is as tall as the menu bar** in the
+  Attached style, instead of a fixed height.
+
+### Fixed
+- **Banners sit in the right place**: flush with the top edge on a display
+  without a notch (no more empty black band above), and below the menu
+  bar in the Island style instead of covering the camera.
+
 ## 0.2.9-beta
 
 ### New

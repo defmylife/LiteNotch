@@ -30,7 +30,7 @@ struct HomeTab: View {
     private var dashboard: some View {
         HomeCardTimeline(vm: vm, held: model.homeCardHeld) { shown in
             let wide = WellnessLayout.wideCard(shown, vm)
-            HStack(alignment: .top, spacing: floating ? ModuleGrid.gap : 12) {
+            HStack(alignment: .top, spacing: floating ? ModuleGrid.gap : NPanel.leadCardGap) {
                 ZStack {
                     bigCard(shown)
                         .id(shown)
@@ -38,7 +38,7 @@ struct HomeTab: View {
                 }
                 // 2 x 2 of the four columns; a wellness page keeps its
                 // mockup's width.
-                .frame(width: wide ?? (floating ? ModuleGrid.width(2) : 236))
+                .frame(width: wide ?? (floating ? ModuleGrid.width(2) : NPanel.leadCardWidth))
                 .clipped()
                 // Outside the sliding card, so the dots stay put.
                 .modifier(
@@ -200,7 +200,7 @@ struct HomeTab: View {
             let ink1 = sky == nil ? NT.text1 : Color.white
             let ink2 = sky == nil ? NT.text2 : Color.white.opacity(0.85)
             Card(padding: 12, expand: true, surface: !floating || sky == nil) {
-                VStack(spacing: 6) {
+                VStack(spacing: NSpace.s) {
                     Spacer(minLength: 0)
                     DayGlyph(
                         icons: icons, startMs: d.startMs, endMs: d.endMs, nowMs: now,
@@ -208,8 +208,8 @@ struct HomeTab: View {
                         motion: vm.settings.day.motion)
                     // The number large and light, the `%` at half size on its baseline.
                     (Text(verbatim: String(Format.dayProgress(p).dropLast()))
-                        .font(.system(size: 52, weight: .light)).monospacedDigit()
-                        + Text(verbatim: "%").font(.system(size: 26, weight: .light)))
+                        .font(NType.hero.font)
+                        + Text(verbatim: "%").font(NType.heroUnit.font))
                         .foregroundStyle(ink1).lineLimit(1).minimumScaleFactor(0.6)
                         .accessibilityLabel(Text(verbatim: Format.dayProgress(p)))
                     VText(d.line).nfont(.body).foregroundStyle(ink2)
@@ -241,9 +241,9 @@ struct HomeTab: View {
         Card(padding: 12, expand: true) {
             if let m = vm.media {
                 VStack(alignment: .leading, spacing: 0) {
-                    HStack(spacing: 10) {
+                    HStack(spacing: NSpace.m) {
                         ArtworkView(path: m.artworkPath, size: 56, radius: 10)
-                        VStack(alignment: .leading, spacing: 2) {
+                        VStack(alignment: .leading, spacing: NSpace.xxs) {
                             VText(m.title.isEmpty ? "Unknown title" : m.title)
                                 .nfont(.title).foregroundStyle(NT.text1)
                                 .lineLimit(2).fixedSize(horizontal: false, vertical: true)
@@ -254,7 +254,7 @@ struct HomeTab: View {
                     }
                     Spacer(minLength: 8)
                     if m.controllable {
-                        MediaControls(media: m, size: 34, spacing: 12) { command in
+                        MediaControls(media: m, size: 34, spacing: NSpace.l) { command in
                             model.showHomeCard(.media)
                             model.send(command)
                         }
@@ -262,10 +262,10 @@ struct HomeTab: View {
                     } else {
                         // No controls for this player: say what is playing
                         // where, instead of leaving a hole.
-                        VStack(alignment: .leading, spacing: 2) {
-                            HStack(spacing: 6) {
+                        VStack(alignment: .leading, spacing: NSpace.xxs) {
+                            HStack(spacing: NSpace.s) {
                                 Image(systemName: m.playing ? "play.fill" : "pause.fill")
-                                    .glyph(9, .bold).foregroundStyle(NT.text3)
+                                    .glyph(NGlyph.tiny, .bold).foregroundStyle(NT.text3)
                                 VText(m.playing ? "Playing in \(m.app)" : "Paused in \(m.app)")
                                     .nfont(.caption).foregroundStyle(NT.text2).lineLimit(1)
                             }
@@ -279,7 +279,7 @@ struct HomeTab: View {
                     MediaProgress(media: m, showTimes: false, height: 3)
                 }
             } else {
-                VStack(spacing: 6) {
+                VStack(spacing: NSpace.s) {
                     ArtworkView(path: nil, size: 56, radius: 10, dimmed: true)
                     Text(verbatim: vm.settings.media.enabled ? "Nothing playing" : "Now playing is off")
                         .nfont(.emphasis).foregroundStyle(NT.text2)
@@ -330,7 +330,7 @@ struct HomeTab: View {
                 model.send(.timerToggle)
             } label: {
                 Image(systemName: running ? "pause.fill" : "play.fill")
-                    .glyph(11, .bold).foregroundStyle(NT.onAccent)
+                    .glyph(NGlyph.small, .bold).foregroundStyle(NT.onAccent)
                     .frame(width: 28, height: 28)
                     .background(NT.accent, in: Circle())
                     .contentShape(Circle())
@@ -351,7 +351,7 @@ struct HomeTab: View {
             } else {
                 meetingClock(MeetingMath.currentLeft(m, nowMs: 0))
             }
-            HStack(spacing: 6) {
+            HStack(spacing: NSpace.s) {
                 VText(running ? MeetingMath.currentItem(m)?.name ?? m.title : "Paused")
                     .nfont(.caption).foregroundStyle(NT.text2).lineLimit(1)
                 Spacer(minLength: 4)
@@ -363,7 +363,7 @@ struct HomeTab: View {
                 model.send(.meetingToggle)
             } label: {
                 Image(systemName: running ? "pause.fill" : "play.fill")
-                    .glyph(11, .bold).foregroundStyle(NT.onAccent)
+                    .glyph(NGlyph.small, .bold).foregroundStyle(NT.onAccent)
                     .frame(width: 28, height: 28)
                     .background(NT.accent, in: Circle())
                     .contentShape(Circle())
@@ -398,7 +398,7 @@ struct HomeTab: View {
                 model.send(.pomodoroToggle)
             } label: {
                 Image(systemName: running ? "pause.fill" : "play.fill")
-                    .glyph(11, .bold).foregroundStyle(NT.onAccent)
+                    .glyph(NGlyph.small, .bold).foregroundStyle(NT.onAccent)
                     .frame(width: 28, height: 28)
                     .background(NT.accent, in: Circle())
                     .contentShape(Circle())
@@ -442,10 +442,9 @@ struct HomeTab: View {
             let near = event.map { $0.startMs - now <= max(1, vm.settings.calendar.alertMinutes) * 60_000 } ?? false
             HomeRow(symbol: "calendar", tint: near ? NT.accent : NT.text2) {
                 if denied {
-                    Text(verbatim: "Calendar needs permission").nfont(.emphasis).foregroundStyle(NT.text2).lineLimit(1)
-                    Text(verbatim: "Open Settings \u{203A} Calendar").nfont(.caption).foregroundStyle(NT.text3).lineLimit(1)
+                    EmptyRowText(title: "Calendar needs permission", hint: "Open Settings \u{203A} Calendar")
                 } else if let e = event {
-                    HStack(spacing: 5) {
+                    HStack(spacing: NSpace.xs) {
                         if let hex = e.color {
                             Circle().fill(NT.color(hex)).frame(width: 6, height: 6).accessibilityHidden(true)
                         }
@@ -454,8 +453,7 @@ struct HomeTab: View {
                     VText(CalendarText.detail(e, nowMs: now))
                         .nfont(.caption).foregroundStyle(NT.text2).lineLimit(1)
                 } else {
-                    Text(verbatim: "No upcoming events").nfont(.emphasis).foregroundStyle(NT.text2).lineLimit(1)
-                    Text(verbatim: "Nothing in the next two days").nfont(.caption).foregroundStyle(NT.text3).lineLimit(1)
+                    EmptyRowText(title: "No upcoming events", hint: "Nothing in the next two days")
                 }
             } trailing: {
                 if !denied, let e = event {
@@ -517,8 +515,7 @@ struct HomeTab: View {
                 VText(n.title).nfont(.emphasis).foregroundStyle(NT.text1).lineLimit(1)
                 VText(Format.sourceTag(n.source) ?? "LiteNotch").nfont(.caption).foregroundStyle(NT.text2).lineLimit(1)
             } else {
-                Text(verbatim: "No notifications").nfont(.emphasis).foregroundStyle(NT.text2)
-                Text(verbatim: "You\u{2019}re all caught up").nfont(.caption).foregroundStyle(NT.text3)
+                EmptyRowText(title: "No notifications", hint: "You\u{2019}re all caught up")
             }
         } trailing: {
             if let n = latest {
@@ -530,7 +527,7 @@ struct HomeTab: View {
                 Text(verbatim: vm.inbox.unread > 9 ? "9+" : "\(vm.inbox.unread)")
                     .nfont(.badge)
                     .foregroundStyle(NT.onAccent)
-                    .padding(.horizontal, 5)
+                    .padding(.horizontal, NSpace.xs)
                     .frame(minWidth: 18, minHeight: 18)
                     .background(NT.accent, in: Capsule())
                     .accessibilityLabel(Text(verbatim: "\(vm.inbox.unread) unread"))
@@ -578,9 +575,9 @@ private struct HomeRow<Lines: View, Trailing: View>: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .contentShape(Rectangle())
         } else {
-            HStack(spacing: 10) {
+            HStack(spacing: NSpace.m) {
                 icon.frame(width: 22)
-                VStack(alignment: .leading, spacing: 1) { lines }
+                VStack(alignment: .leading, spacing: NSpace.xxs) { lines }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 trailing
             }
@@ -664,11 +661,11 @@ struct WelcomeCard: View {
     ]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: NSpace.m) {
             Text(verbatim: "Welcome to LiteNotch").nfont(.title).foregroundStyle(NT.text1)
             ForEach(Self.lines, id: \.text) { line in
-                HStack(alignment: .firstTextBaseline, spacing: 9) {
-                    Image(systemName: line.symbol).glyph(11).foregroundStyle(NT.accentText)
+                HStack(alignment: .firstTextBaseline, spacing: NSpace.m) {
+                    Image(systemName: line.symbol).glyph(NGlyph.small).foregroundStyle(NT.accentText)
                         .frame(width: 16)
                     VText(line.text).nfont(.body).foregroundStyle(NT.text2)
                         .fixedSize(horizontal: false, vertical: true)
@@ -677,7 +674,8 @@ struct WelcomeCard: View {
             Spacer(minLength: 0)
             HStack {
                 Spacer()
-                TextPill(title: "Got it", tint: NT.onAccent, background: NT.accent, height: 24, weight: .semibold, action: done)
+                TextPill(
+                    title: "Got it", tint: NT.onAccent, background: NT.accent, height: NControl.regular, weight: .semibold, action: done)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)

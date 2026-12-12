@@ -124,7 +124,7 @@ struct BodyCard: View {
         ].compactMap { $0 }
         // Water alone, or stretch alone when water is off.
         let shown = columns.isEmpty ? gauges.stretch.map { [(BodyKind.stretch, $0)] } ?? [] : columns
-        HStack(spacing: nested ? 6 : ModuleGrid.gap) {
+        HStack(spacing: nested ? NSpace.s : ModuleGrid.gap) {
             ForEach(shown, id: \.0.title) { kind, gauge in
                 GaugeColumn(kind: kind, gauge: gauge, wide: shown.count == 1, send: send)
             }
@@ -157,21 +157,21 @@ private struct GaugeColumn: View {
             EverySecond(interval: BodyMath.redrawSecs(gauge)) { now in
                 VStack(spacing: wide ? 6 : 4) {
                     Spacer(minLength: 0)
-                    HStack(spacing: 4) {
-                        Image(systemName: kind.symbol).glyph(11, .medium)
+                    HStack(spacing: NSpace.xs) {
+                        Image(systemName: kind.symbol).glyph(NGlyph.small, .medium)
                         Text(verbatim: kind.title).nfont(.caption)
                     }
                     .foregroundStyle(NT.text2)
                     let p = BodyMath.percent(gauge, nowMs: now)
-                    (Text(verbatim: "\(p)").font(.system(size: wide ? 52 : 36, weight: .light)).monospacedDigit()
-                        + Text(verbatim: "%").font(.system(size: wide ? 26 : 18, weight: .light)))
+                    (Text(verbatim: "\(p)").font((wide ? NType.hero : .heroSmall).font)
+                        + Text(verbatim: "%").font((wide ? NType.heroUnit : .heroSmallUnit).font))
                         .foregroundStyle(NT.text1).lineLimit(1).minimumScaleFactor(0.6)
                         .accessibilityLabel(Text(verbatim: "\(kind.title) \(p)%"))
                     Text(verbatim: BodyMath.since(gauge.lastMs, nowMs: now, verb: kind.verb))
                         .nfont(.caption).foregroundStyle(NT.text2).lineLimit(1).minimumScaleFactor(0.8)
                     Spacer(minLength: 0)
                     // The button sits at the bottom, the reading centred above it.
-                    TextPill(title: kind.button, tint: NT.text1, background: NT.fillHi, height: 22) { send(kind.command) }
+                    TextPill(title: kind.button, tint: NT.text1, background: NT.fillHi, height: NControl.small) { send(kind.command) }
                         // "+1 cup" rises from the button, past the number.
                         .overlay {
                             ForEach(floats) { f in
@@ -182,8 +182,8 @@ private struct GaugeColumn: View {
                         }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .padding(.horizontal, 6)
-                .padding(.bottom, 10)
+                .padding(.horizontal, NSpace.s)
+                .padding(.bottom, NSpace.m)
             }
         }
         .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
@@ -543,7 +543,7 @@ struct BodyIcon: View {
     var body: some View {
         let kind = BodyKind(title: compact.title)
         Image(systemName: kind == .water ? "drop.fill" : "figure.flexibility")
-            .font(.system(size: 11.5, weight: .semibold))
+            .font(.system(size: NGlyph.wing, weight: .semibold))
             .foregroundStyle(Color(nsColor: kind.color))
             .accessibilityHidden(true)
     }

@@ -3,6 +3,10 @@ import SwiftUI
 struct ClipboardTab: View {
     let vm: ViewModel
     @ObservedObject var model: PanelState
+    /// Set by the ⇧⌘V window (`ClipboardPopupController`): called after a
+    /// copy so it can close and paste. It also turns on the search field's
+    /// focus at once and ↑ ↓ Return over the rows.
+    var afterCopy: (() -> Void)? = nil
 
     @Environment(\.isSnapshot) private var snapshot
     @Environment(\.clockOffsetMs) private var offset
@@ -11,6 +15,8 @@ struct ClipboardTab: View {
     @State private var copiedId: Int?
     /// The row whose copy area the pointer is on.
     @State private var hoverCopyId: Int?
+    /// The row ↑ ↓ point at; only with `afterCopy`.
+    @State private var selection = 0
     @FocusState private var focused: Bool
 
     private var items: [ClipView] { vm.clipboard.items }
@@ -27,11 +33,11 @@ struct ClipboardTab: View {
     }
 
     private var list: some View {
-        VStack(spacing: 8) {
-            HStack(spacing: 8) {
+        VStack(spacing: NSpace.m) {
+            HStack(spacing: NSpace.m) {
                 searchField
                 IconButton(
-                    symbol: "eyedropper", label: "Pick a colour from the screen", size: 12, frame: 30,
+                    symbol: "eyedropper", label: "Pick a colour from the screen", size: NGlyph.regular, frame: 30,
                     help: "Pick a colour from anywhere on the screen and copy it as #RRGGBB"
                 ) { model.pickColor() }
                 TextPill(title: "Clear history", tint: hasUnpinned ? NT.text2 : NT.text3, height: 30) {
@@ -48,23 +54,29 @@ struct ClipboardTab: View {
                     let now = nowMs(Date(), offset: offset)
                     ForEach(Array(items.enumerated()), id: \.element.id) { idx, item in
                         row(item, now: now)
-                        if idx < items.count - 1 { Hairline().padding(.horizontal, 6) }
+                        if idx < items.count - 1 { Hairline().padding(.horizontal, NSpace.s) }
                     }
-                    .padding(.horizontal, 6)
+                    .padding(.horizontal, NSpace.s)
                 }
                 // Rows reach 6 pt past the column so their hover fill has
                 // room while the text stays aligned with the search field.
                 .padding(.horizontal, -6)
             }
         }
-        .onAppear { query = vm.clipboard.query }
+        .onAppear {
+            query = vm.clipboard.query
+            if afterCopy != nil { focused = true }
+        }
+        .onChange(of: vm.clipboard.query) { _, _ in selection = 0 }
+        .onKeyPress(.downArrow) { step(1) }
+        .onKeyPress(.upArrow) { step(-1) }
         .onChange(of: focused) { _, f in model.requestKeyboard(f) }
         .onDisappear { model.requestKeyboard(false) }
     }
 
     private var searchField: some View {
-        HStack(spacing: 7) {
-            Image(systemName: "magnifyingglass").glyph(11)
+        HStack(spacing: NSpace.s) {
+            Image(systemName: "magnifyingglass").glyph(NGlyph.small)
                 .foregroundStyle(NT.text3)
             if snapshot {
                 Text(verbatim: query.isEmpty ? "Search clipboard" : query)
@@ -80,15 +92,21 @@ struct ClipboardTab: View {
                 .foregroundStyle(NT.text1)
                 .focused($focused)
                 .onChange(of: query) { _, q in debounce(q) }
-                .onSubmit { focused = false }
+                .onSubmit {
+                    if afterCopy != nil, let item = ClipPick.picked(items, selection) {
+                        copy(item)
+                    } else {
+                        focused = false
+                    }
+                }
                 .simultaneousGesture(TapGesture().onEnded { model.requestKeyboard(true) })
                 .accessibilityLabel(Text(verbatim: "Search clipboard"))
             }
             if !query.isEmpty && !snapshot {
-                IconButton(symbol: "xmark.circle.fill", label: "Clear search", size: 11, frame: 24) { query = "" }
+                IconButton(symbol: "xmark.circle.fill", label: "Clear search", size: NGlyph.small, frame: 24) { query = "" }
             }
         }
-        .padding(.horizontal, 10)
+        .padding(.horizontal, NSpace.m)
         .frame(height: 30)
         .background(NT.fill, in: RoundedRectangle(cornerRadius: NT.radiusControl, style: .continuous))
     }
@@ -97,7 +115,7 @@ struct ClipboardTab: View {
     @ViewBuilder private var swatches: some View {
         let colors = vm.colors.compactMap(ColorMath.normalize).prefix(8)
         if !colors.isEmpty {
-            HStack(spacing: 7) {
+            HStack(spacing: NSpace.s) {
                 Image(systemName: "eyedropper").glyph(NGlyph.small)
                     .foregroundStyle(NT.text3)
                     .help("Colours you picked from the screen")
@@ -119,7 +137,7 @@ struct ClipboardTab: View {
                     VText(first).nfont(.caption).monospaced().foregroundStyle(NT.text3)
                 }
             }
-            .padding(.horizontal, 4)
+            .padding(.horizontal, NSpace.xs)
             .frame(height: 20)
         }
     }
@@ -127,11 +145,19 @@ struct ClipboardTab: View {
     private func copyPlain(_ item: ClipView) {
         model.send(.clipCopyPlain(id: item.id))
         flashCopied(item)
+        afterCopy?()
     }
 
     private func copy(_ item: ClipView) {
         model.send(.clipCopy(id: item.id))
         flashCopied(item)
+        afterCopy?()
+    }
+
+    private func step(_ by: Int) -> KeyPress.Result {
+        guard afterCopy != nil else { return .ignored }
+        selection = ClipPick.move(selection, by: by, count: items.count)
+        return .handled
     }
 
     private func flashCopied(_ item: ClipView) {
@@ -174,28 +200,28 @@ struct ClipboardTab: View {
     }
 
     private func row(_ item: ClipView, now: Int) -> some View {
-        HStack(alignment: .center, spacing: 2) {
+        HStack(alignment: .center, spacing: NSpace.xxs) {
             let source = Thumbnails.source(of: item)
             Button {
                 copy(item)
             } label: {
-                HStack(spacing: 10) {
+                HStack(spacing: NSpace.m) {
                     if let source {
                         ClipThumb(source: source)
                     } else {
                         Image(systemName: icon(item.kind))
-                            .glyph(11, .medium).foregroundStyle(NT.text2)
+                            .glyph(NGlyph.small, .medium).foregroundStyle(NT.text2)
                             .frame(width: 24, height: 24)
                             .background(NT.fill, in: RoundedRectangle(cornerRadius: NT.radiusControl, style: .continuous))
                             // Same column as the thumbnails.
                             .frame(width: 34, alignment: .leading)
                     }
-                    VStack(alignment: .leading, spacing: 2) {
+                    VStack(alignment: .leading, spacing: NSpace.xxs) {
                         VText(item.preview).nfont(.body).foregroundStyle(NT.text1)
                             .lineLimit(2).multilineTextAlignment(.leading)
                         if copiedId == item.id {
-                            HStack(spacing: 4) {
-                                Image(systemName: "checkmark").glyph(9, .bold)
+                            HStack(spacing: NSpace.xs) {
+                                Image(systemName: "checkmark").glyph(NGlyph.tiny, .bold)
                                 Text(verbatim: "Copied")
                             }
                             .nfont(.captionStrong).foregroundStyle(NT.accentText)
@@ -212,15 +238,15 @@ struct ClipboardTab: View {
                         .opacity(hovering ? 0 : 1)
                         .overlay(alignment: .trailing) {
                             if hovering {
-                                HStack(spacing: 4) {
-                                    Image(systemName: "doc.on.doc").glyph(9, .semibold)
+                                HStack(spacing: NSpace.xs) {
+                                    Image(systemName: "doc.on.doc").glyph(NGlyph.tiny, .semibold)
                                     Text(verbatim: "Copy")
                                 }
                                 .nfont(.captionStrong).foregroundStyle(NT.accentText)
                                 .fixedSize()
                             }
                         }
-                        .padding(.trailing, 4)
+                        .padding(.trailing, NSpace.xs)
                 }
                 .contentShape(Rectangle())
             }
@@ -239,21 +265,21 @@ struct ClipboardTab: View {
             let actions = ClipActions.of(item, hasPreview: source != nil)
             if actions.contains(.copyPlain) {
                 IconButton(
-                    symbol: "textformat", label: "Copy as plain text", size: 11,
+                    symbol: "textformat", label: "Copy as plain text", size: NGlyph.small,
                     tint: item.rich ? NT.text2 : NT.text3, help: "Copy without formatting"
                 ) {
                     copyPlain(item)
                 }
             }
             if actions.contains(.preview) {
-                IconButton(symbol: "eye", label: "Preview", size: 11, tint: NT.text3) {
+                IconButton(symbol: "eye", label: "Preview", size: NGlyph.small, tint: NT.text3) {
                     model.requestKeyboard(false)
                     model.clipPreview = item.id
                 }
             }
             IconButton(
                 symbol: item.pinned ? "pin.fill" : "pin", label: item.pinned ? "Unpin" : "Pin",
-                size: 11, tint: item.pinned ? NT.accent : NT.text3,
+                size: NGlyph.small, tint: item.pinned ? NT.accent : NT.text3,
                 help: item.pinned ? "Unpin" : "Pin: keep it when the history is cleared"
             ) {
                 model.send(.clipPin(id: item.id, pinned: !item.pinned))
@@ -265,7 +291,11 @@ struct ClipboardTab: View {
                 model.send(.clipRemove(id: item.id))
             }
         }
-        .padding(.vertical, 4)
+        .padding(.vertical, NSpace.xs)
+        .background(
+            afterCopy != nil && items.firstIndex(where: { $0.id == item.id }) == selection ? NT.fillHi : .clear,
+            in: RoundedRectangle(cornerRadius: NT.radiusControl, style: .continuous)
+        )
         .rowHover()
     }
 }

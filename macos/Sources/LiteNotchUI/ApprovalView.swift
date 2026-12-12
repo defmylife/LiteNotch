@@ -12,7 +12,7 @@ struct ApprovalHeader: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            HStack(spacing: 7) {
+            HStack(spacing: NSpace.s) {
                 Circle().fill(NT.accent).frame(width: 8, height: 8)
                 Text(verbatim: "Approval needed").nfont(.emphasis).foregroundStyle(NT.text1)
             }
@@ -57,8 +57,8 @@ struct ApprovalView: View {
 
     var body: some View {
         let p = ApprovalPresentation(request)
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
+        VStack(alignment: .leading, spacing: NSpace.m) {
+            HStack(alignment: .firstTextBaseline, spacing: NSpace.m) {
                 VText(ApprovalPresentation.headline(request))
                     .nfont(.title).foregroundStyle(NT.text1)
                     .lineLimit(1).truncationMode(.middle)
@@ -66,12 +66,12 @@ struct ApprovalView: View {
                 EverySecond { now in
                     let left = Format.secondsLeft(until: request.expiresMs, nowMs: now)
                     // Not "Expires": nothing is refused, the terminal asks instead.
-                    Text(verbatim: "Back to terminal in \(Format.countdown(seconds: left))")
+                    Text(verbatim: "Back to \(place) in \(Format.countdown(seconds: left))")
                         .nfont(.bodyMedium).monospacedDigit()
                         .foregroundStyle(left <= 15 ? NT.warning : NT.text2)
                         .fixedSize()
-                        .help("If you don\u{2019}t answer here, Claude Code asks in its terminal instead")
-                        .accessibilityLabel(Text(verbatim: "Back to the terminal in \(left) seconds"))
+                        .help("If you don\u{2019}t answer here, \(agent) asks in \(place == "terminal" ? "its terminal" : place) instead")
+                        .accessibilityLabel(Text(verbatim: "Back to \(place) in \(left) seconds"))
                 }
             }
 
@@ -84,22 +84,22 @@ struct ApprovalView: View {
                         .foregroundStyle(NT.text1)
                         .textSelection(.enabled)
                         .frame(maxWidth: .infinity, alignment: .topLeading)
-                        .padding(10)
+                        .padding(NSpace.m)
                 }
                 .frame(maxWidth: .infinity, minHeight: 36, maxHeight: .infinity)
                 .background(NT.fill, in: RoundedRectangle(cornerRadius: NT.radiusContainer, style: .continuous))
                 .clipShape(RoundedRectangle(cornerRadius: NT.radiusContainer, style: .continuous))
 
                 if p.showTruncatedNotice {
-                    HStack(spacing: 6) {
-                        Image(systemName: "exclamationmark.triangle.fill").glyph(11, .regular)
+                    HStack(spacing: NSpace.s) {
+                        Image(systemName: "exclamationmark.triangle.fill").glyph(NGlyph.small, .regular)
                         Text(verbatim: ApprovalPresentation.truncatedNotice).nfont(.bodyMedium)
                             .lineLimit(2).fixedSize(horizontal: false, vertical: true)
                     }
                     .foregroundStyle(NT.warning)
                 }
 
-                HStack(spacing: 8) {
+                HStack(spacing: NSpace.m) {
                     ForEach(p.offeredDecisions, id: \.self) { d in
                         decisionButton(d)
                     }
@@ -125,9 +125,9 @@ struct ApprovalView: View {
                 .nfont(.emphasis)
                 .foregroundStyle(foreground(d))
                 .frame(maxWidth: .infinity)
-                .frame(height: 34)
+                .frame(height: NControl.decision)
                 .background(background(d), in: RoundedRectangle(cornerRadius: NT.radiusControl, style: .continuous))
-                .opacity(enabled ? 1 : 0.4)
+                .opacity(enabled ? 1 : NT.disabledOpacity)
                 .contentShape(Rectangle())
                 .controlHover(RoundedRectangle(cornerRadius: NT.radiusControl, style: .continuous))
         }
@@ -138,18 +138,21 @@ struct ApprovalView: View {
         .accessibilityLabel(Text(verbatim: title(d)))
     }
 
+    private var agent: String { ApprovalPresentation.agentName(request) }
+    private var place: String { ApprovalPresentation.fallbackPlace(request) }
+
     private func title(_ d: Decision) -> String {
         switch d {
         case .allow: return "Allow"
         case .deny: return "Deny"
-        case .pass: return "Answer in Terminal"
+        case .pass: return place == "terminal" ? "Answer in Terminal" : "Answer in \(place)"
         }
     }
     private func help(_ d: Decision) -> String {
         switch d {
-        case .allow: return "Let Claude Code run this once"
-        case .deny: return "Don\u{2019}t run it; Claude Code is told no"
-        case .pass: return "Show Claude Code\u{2019}s own prompt in the terminal instead"
+        case .allow: return "Let \(agent) run this once"
+        case .deny: return "Don\u{2019}t run it; \(agent) is told no"
+        case .pass: return "Show \(agent)\u{2019}s own prompt in \(place == "terminal" ? "the terminal" : place) instead"
         }
     }
     private func foreground(_ d: Decision) -> Color {

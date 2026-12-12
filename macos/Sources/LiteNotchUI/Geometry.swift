@@ -157,8 +157,6 @@ extension NotchGeometry {
     /// Width between the wings on a screen without a notch: nothing to step
     /// around, so only a little room between the two sides.
     public static let islandCenterWidth: CGFloat = 50
-    /// The island toast overlaps the bottom of the menu bar by this much.
-    public static let islandToastLift: CGFloat = 8
     /// Gap between the bottom of the menu bar and the island panel, so
     /// the panel reads as island rather than hanging from the bar.
     public static let islandPanelDrop: CGFloat = 6
@@ -285,7 +283,7 @@ extension NotchGeometry {
     static let timeLeftWidth: CGFloat = ceil(
         NSAttributedString(
             string: "00:00 left",
-            attributes: [.font: NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .semibold)]
+            attributes: [.font: NSFont.monospacedDigitSystemFont(ofSize: NType.wing.size, weight: .semibold)]
         ).size().width)
 
     /// Width of a line in the font the scrolling peek text is drawn in.
@@ -446,6 +444,11 @@ public struct NotchLayout: Equatable {
         return menuBarHeight > 0 ? menuBarHeight : NotchGeometry.fallbackSize.height
     }
 
+    /// Height of the closed attached shape: the notch, or without one the
+    /// measured menu bar, so it ends where the menu bar does (a fixed 32 pt
+    /// hung 8 pt below a 24 pt menu bar).
+    public var closedHeight: CGFloat { hasNotch ? notch.height : bar }
+
     /// Room between the wings.
     public var centerWidth: CGFloat {
         island && !hasNotch ? NotchGeometry.islandCenterWidth : notch.width
@@ -538,13 +541,13 @@ public struct NotchLayout: Equatable {
             if island {
                 return CGSize(width: max(centerWidth, row), height: top(for: .closed) + capsuleHeight)
             }
-            return CGSize(width: max(notch.width, row) + 2 * NotchGeometry.closedEar, height: notch.height)
+            return CGSize(width: max(notch.width, row) + 2 * NotchGeometry.closedEar, height: closedHeight)
         }
         let w = wings(for: content)
         if island {
             return CGSize(width: centerWidth + w.left + w.right, height: top(for: .closed) + capsuleHeight)
         }
-        return CGSize(width: notch.width + 2 * NotchGeometry.closedEar + w.left + w.right, height: notch.height)
+        return CGSize(width: notch.width + 2 * NotchGeometry.closedEar + w.left + w.right, height: closedHeight)
     }
 
     /// Empty space between the top of the screen and the shape; always 0
@@ -555,14 +558,32 @@ public struct NotchLayout: Equatable {
         // The strip is flush with the top edge; beside a camera housing the
         // shrunk shape is the ordinary capsule with nothing in it.
         case .closed: return minimized && !hasNotch ? 0 : NotchGeometry.islandMargin
-        case .toast: return max(0, bar - NotchGeometry.islandToastLift)
+        // The toast starts where the panel does, below the band: over a
+        // notch an overlap covered the camera, and over a menu bar it hid
+        // the menu bar's middle.
+        case .toast: return bar + NotchGeometry.islandPanelDrop
         case .expanded: return bar + NotchGeometry.islandPanelDrop
         }
     }
 
+    /// Empty space above the toast's row. Attached beside a notch it is the
+    /// notch itself; without one there is nothing to cover, so the row is
+    /// flush with the top edge (it used to keep a notch-high gap).
+    public var toastRowTop: CGFloat {
+        if island { return top(for: .toast) }
+        return hasNotch ? notch.height : 0
+    }
+
     /// Size of the area the shape takes, including the space above it.
     public func size(for mode: NotchMode, compact: CompactView?) -> CGSize {
-        guard island else { return NotchGeometry.size(for: mode, compact: compact, notch: notch) }
+        if !island, !hasNotch, mode == .toast {
+            let size = NotchGeometry.toastSize(notch: notch)
+            return CGSize(width: size.width, height: NotchGeometry.toastExtraHeight)
+        }
+        guard island else {
+            let size = NotchGeometry.size(for: mode, compact: compact, notch: notch)
+            return mode == .closed ? CGSize(width: size.width, height: closedHeight) : size
+        }
         switch mode {
         case .closed:
             let wing = compact.map(wingWidth(for:)) ?? 0

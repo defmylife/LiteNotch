@@ -63,10 +63,13 @@ final class DecodingTests: XCTestCase {
         XCTAssertNil(m.artworkPath)
         XCTAssertEqual(v.usage.week.count, 7)
         XCTAssertEqual(v.usage.week.first?.dayStartMs, 1_793_836_800_000)
-        XCTAssertEqual(v.usage.week.last, UsageDay(dayStartMs: 1_794_355_200_000, tokens: 832_000, messages: 3))
-        XCTAssertEqual(v.usage.models.first, UsageShare(name: "fable-5-2", tokens: 610_000))
+        let today = v.usage.week.last
+        XCTAssertEqual(today?.tokens, 1_192_000)
+        XCTAssertEqual(today?.costMicros, 30_806_465)
+        XCTAssertEqual(today?.agents.map(\.agent), [.claude, .codex, .antigravity])
+        XCTAssertEqual(v.usage.models.first, UsageShare(name: "fable-5-2", tokens: 610_000, costMicros: 26_230_000))
         XCTAssertEqual(v.usage.projects.map(\.name), ["litenotch", "api-gateway", "docs"])
-        XCTAssertTrue(v.usage.summary.hasPrefix("832k tokens today across 3 projects"))
+        XCTAssertTrue(v.usage.summary.hasPrefix("1.2M tokens today across 3 projects"))
     }
 
     func testArtworkPathDecodes() throws {
@@ -520,6 +523,33 @@ final class GeometryTests: XCTestCase {
             XCTAssertTrue(layout.contains(CGPoint(x: 1, y: 0), mode: mode, in: layout.size(for: mode, compact: pomo)))
         }
         XCTAssertEqual(layout.wingWidth(for: pomo), NotchGeometry.wingWidth(for: pomo))
+        XCTAssertEqual(layout.toastRowTop, notch.height)
+    }
+
+    /// Attached without a notch there is no camera to sit under: the toast's
+    /// row is flush with the top edge, with no notch-high gap above it.
+    func testAttachedToastWithoutANotchIsFlushWithTheTop() {
+        let bare = NotchLayout(style: .attached, notch: NotchGeometry.fallbackSize, hasNotch: false, menuBarHeight: 24)
+        XCTAssertEqual(bare.toastRowTop, 0)
+        XCTAssertEqual(bare.top(for: .toast), 0)
+        let size = bare.size(for: .toast, compact: nil)
+        XCTAssertEqual(size.height, NotchGeometry.toastExtraHeight)
+        XCTAssertEqual(size.width, NotchGeometry.toastSize(notch: NotchGeometry.fallbackSize).width)
+        XCTAssertEqual(bare.size(for: .toast, content: ClosedContent(primary: nil)), size)
+    }
+
+    /// Attached without a notch the closed shape is as tall as the menu bar,
+    /// not the 32 pt stand-in; with a hidden menu bar it keeps the stand-in.
+    func testAttachedWithoutANotchIsAsTallAsTheMenuBar() {
+        let pomo = CompactView(kind: .pomodoro, title: "Focus", value: "", endsAtMs: 1, totalSecs: 1500, count: 0)
+        let bare = NotchLayout(style: .attached, notch: NotchGeometry.fallbackSize, hasNotch: false, menuBarHeight: 24)
+        XCTAssertEqual(bare.size(for: .closed, content: ClosedContent(primary: nil)).height, 24)
+        XCTAssertEqual(bare.size(for: .closed, content: ClosedContent(primary: pomo)).height, 24)
+        XCTAssertEqual(bare.size(for: .closed, compact: pomo).height, 24)
+        let hidden = NotchLayout(style: .attached, notch: NotchGeometry.fallbackSize, hasNotch: false)
+        XCTAssertEqual(hidden.size(for: .closed, compact: nil).height, 32)
+        let notched = NotchLayout(style: .attached, notch: CGSize(width: 185, height: 38), hasNotch: true, menuBarHeight: 24)
+        XCTAssertEqual(notched.size(for: .closed, compact: pomo).height, 38)
     }
 
     func testAPeekBesideANotchFitsEachSideToItsContent() throws {
@@ -677,8 +707,8 @@ final class GeometryTests: XCTestCase {
         XCTAssertEqual(
             bare.size(for: .closed, compact: pomo).width,
             NotchGeometry.islandCenterWidth + 2 * NotchGeometry.islandWingWidth(for: pomo))
-        // The toast overlaps the menu bar; the panel starts below it.
-        XCTAssertEqual(bare.top(for: .toast), 24 - NotchGeometry.islandToastLift)
+        // The toast and the panel both start below the menu bar.
+        XCTAssertEqual(bare.top(for: .toast), 24 + NotchGeometry.islandPanelDrop)
         XCTAssertEqual(bare.top(for: .expanded), 24 + NotchGeometry.islandPanelDrop)
         XCTAssertGreaterThanOrEqual(NotchGeometry.islandPanelDrop, 4, "a visible gap under the menu bar")
         XCTAssertEqual(
@@ -691,6 +721,12 @@ final class GeometryTests: XCTestCase {
         XCTAssertEqual(notched.centerWidth, 185)
         XCTAssertEqual(notched.capsuleHeight, 32)
         XCTAssertEqual(notched.top(for: .expanded), 38 + NotchGeometry.islandPanelDrop)
+        // Beside a notch the toast starts where the panel does, below the
+        // camera, not over it.
+        XCTAssertEqual(notched.top(for: .toast), notched.top(for: .expanded))
+        XCTAssertEqual(notched.toastRowTop, notched.top(for: .toast))
+        XCTAssertEqual(notched.size(for: .toast, compact: nil).height, 38 + NotchGeometry.islandPanelDrop + NotchGeometry.toastExtraHeight)
+        XCTAssertEqual(bare.toastRowTop, 24 + NotchGeometry.islandPanelDrop)
         // Above the open panel only the column under the notch takes the pointer.
         let open = bare.size(for: .expanded, compact: nil)
         XCTAssertFalse(bare.contains(CGPoint(x: 10, y: 5), mode: .expanded, in: open))
@@ -807,7 +843,7 @@ final class FormatTests: XCTestCase {
     func testEverySessionNamesItsAgent() throws {
         XCTAssertEqual(Format.agentName(sessionId: "8f0c-41"), "Claude Code")
         XCTAssertEqual(Format.agentName(sessionId: "codex:019a"), "Codex")
-        XCTAssertEqual(Format.agentName(sessionId: "gemini:a1"), "Gemini CLI")
+        XCTAssertEqual(Format.agentName(sessionId: "antigravity:a1"), "Antigravity")
         XCTAssertEqual(Format.agentName(sessionId: "antigravity:x"), "Antigravity")
         // A Claude Code id that merely contains a name is still Claude Code's.
         XCTAssertEqual(Format.agentName(sessionId: "my-codex:1"), "Claude Code")
@@ -842,7 +878,7 @@ final class FormatTests: XCTestCase {
         XCTAssertEqual(Format.agentsHeadline([s("a", .waitingInput), s("b", .waitingApproval)]), "b needs approval")
 
         let media = try loadFixture("media").usage
-        XCTAssertEqual(Format.agentsDetail(media).tokens, "832k tokens today")
+        XCTAssertEqual(Format.agentsDetail(media).tokens, "1.2M tokens today")
         XCTAssertEqual(Format.agentsDetail(media).limit, "42% of 5-hour limit")
         XCTAssertTrue(Format.hasTokenData(media))
         var none = try loadFixture("idle").usage
@@ -2552,6 +2588,18 @@ final class RoundTwoTests: XCTestCase {
         PermissionRequest(
             id: "r", sessionId: "s", project: "LiteNotch", toolName: tool, summary: summary,
             detail: summary, createdMs: 0, expiresMs: 0)
+    }
+
+    /// Reported: an Antigravity approval was titled "Claude Code wants to
+    /// use run_command" and said "Back to terminal".
+    func testApprovalNamesTheAgentThatAsks() {
+        var r = request("run_command", "du -sh engine")
+        r.sessionId = "antigravity:9f46"
+        XCTAssertEqual(ApprovalPresentation.headline(r), "Antigravity wants to run a command in LiteNotch")
+        XCTAssertEqual(ApprovalPresentation.fallbackPlace(r), "Antigravity")
+        r.sessionId = "codex:c1"
+        XCTAssertEqual(ApprovalPresentation.headline(r), "Codex wants to run a command in LiteNotch")
+        XCTAssertEqual(ApprovalPresentation.fallbackPlace(r), "terminal")
     }
 
     func testApprovalHeadlineSaysWhatIsAsked() {

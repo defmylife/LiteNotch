@@ -251,6 +251,36 @@ public enum SnapshotRenderer {
                 try add("\(name)-expanded-\(tab.rawValue)", vm, tab: tab)
             }
             try add("\(name)-expanded-agents-usage", vm, tab: .agents, pane: .usage)
+            // Island: every page on floating cards (this fork).
+            if ["media", "pomodoro", "approval", "wellness", "wellness-morning", "wellness-evening", "calendar-detail"]
+                .contains(name)
+            {
+                var island = vm
+                island.settings.appearance.notchStyle = .island
+                for tab in Tab.allCases {
+                    try add("island-\(name)-expanded-\(tab.rawValue)", island, tab: tab)
+                }
+                try add("island-\(name)-expanded-agents-usage", island, tab: .agents, pane: .usage)
+                switch name {
+                case "pomodoro":
+                    try add("island-pomodoro-expanded-timer-meeting", island, tab: .timer, timerPane: .meeting)
+                    try add("island-pomodoro-expanded-timer-countdown", island, tab: .timer, timerPane: .countdown)
+                case "media":
+                    try add("island-media-expanded-settings-day", island, tab: .settings, section: .day)
+                    try add("island-media-expanded-settings-agents", island, tab: .settings, section: .agents)
+                case "wellness":
+                    try add("island-wellness-numbers-expanded-home", island, wellnessNumbers: true)
+                    var week = island
+                    week.day = nil
+                    week.body = nil
+                    try add("island-wellness-week-expanded-home", week)
+                case "calendar-detail":
+                    if let d = island.calendar.detail {
+                        try add("island-calendar-detail-expanded-calendar-event", island, tab: .calendar, calendarPage: .event(d.key))
+                    }
+                default: break
+                }
+            }
             if name == "pomodoro" {
                 try add("pomodoro-expanded-timer-meeting", vm, tab: .timer, timerPane: .meeting)
                 try add("timer-stopped-expanded-timer", vm, tab: .timer, timerPane: .countdown)

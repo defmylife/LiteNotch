@@ -464,11 +464,41 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   keeps its mockup width), the timer is 2 x 1 with the calendar and day
   rows under it when they are on (36 pt each), agents and inbox are 1 x 1
   each (`HomeRow(tile:)`: icon above, the two lines, then what the row had
-  on its right; same content). Every other tab, and Home's welcome and
-  wellness numbers, sits on one card (`TabSurface`, corners 26 pt, inset 12) with
-  exactly the room it had before (24 pt each side, 8 above, 20 below), so
-  `OverflowTests` still measures the right space. The tab bar is two
-  pills. A `Card` inside a card (`inModule`) is the plain fill at 14 pt,
+  on its right; same content). **Every page floats its own cards**
+  (Sea approved the boards in `preview/design/`, 2026-12-12; only Home's
+  welcome still sits on one `TabSurface` card, corners 26 pt, inset 12): Music is artwork, track
+  and transport; Timer the ring (2 x 2), the two counts and the schedule,
+  Meeting and the countdown their lead card plus a `SideCard`; Clipboard
+  and Inbox a pill for search or Clear and one slim card per clip or
+  notification (`RowCard`, corners 18); Agents › Sessions one card per
+  session, three across (`ModuleGrid.third`), scrolling sideways; Usage a
+  card per agent's limits, the week across two columns, By model and By
+  project; a calendar event a title bar, When, Where, Guests and Notes;
+  Settings exactly two cards, the sidebar and the pane (more cards there
+  was too busy); an approval the headline, the command (plain monospaced
+  text, no inner box) and the three answers as separate cards. Wellness
+  pages use the 50:50 grid too: Day has the plant card, the gauges, the
+  decisions trimmed to three facts (app switches only in the numbers) and
+  the intention as a strip under the grid (`IntentionStrip`); the evening
+  splits "Today, plainly" into Screen, Decisions and Plant cards
+  (`PlainlyCards`) and says "Copy" for "Copy for Notion" where the words
+  do not fit (`ViewThatFits`); the week drops its legend column for one
+  line under the days; the numbers are one fact per tile, four to a row.
+  Controls follow one rule (`ControlSurface`): on the panel a pill is a
+  floating pill, inside a card it is an outline, never a second platter
+  (text fields included). **Navigation:** a detail page (wellness
+  numbers, a calendar event) has no back button; a 12 pt sliver of its
+  parent with a grab bar peeks at the left (`detailPage`), and a click on
+  it or a swipe right (`PanelState.detailBack`) goes back; the numbers
+  say "Swipe right for Home" the first three times (`DetailHint`,
+  `UserDefaults` `detailBackHints`). Home swipes up and down as a whole
+  page, not only over the big card, and its marker sits outside the cards
+  at the panel's right edge (`PageMarker`: the shown page an 18 pt
+  capsule, the others 6 pt dots). Attached keeps the back buttons, the
+  dots in the card and swiping over the card only. Island snapshots of
+  every page: `island-<fixture>-expanded-*`. Not reworked: the question
+  form of an `AskUserQuestion` and the agenda editor's rows (still the
+  filled fields of before, inside their card). A `Card` inside a card (`inModule`) is the plain fill at 14 pt,
   never a second glass. With Glass each card is `.glassEffect(.regular)`
   inside one `GlassEffectContainer` (spacing 2, so cards a gap apart do
   not melt together); the panel keeps only the invisible 0.01 fill
@@ -480,7 +510,9 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   users keep what they know): `floatingCards` (environment, set from
   `layout.island` in `NotchRootView`) is false there, and every module
   draws as the old `Card` (`NT.fill`, 14 pt), the list, the 236 pt big
-  card and the icon strip. Checked by rendering all 471 snapshots on
+  card and the icon strip. For the all-pages change, the 487 snapshots
+  of `macos-style` and of `floating-pages` were compared pixel by pixel:
+  every non-Island one is identical. Before that, checked by rendering all 471 snapshots on
   `wellness-home` and on this branch: outside the four Island ones the
   pixels are the same except a few "1m ago"/"2m ago" labels (the
   snapshots' clock is not pinned for relative times). A test that hosts a
@@ -1403,6 +1435,12 @@ the plain animation.
   Attached default keep the panel they know, as the rule above already
   asks of Attached beside a notch. A first build put floating cards in
   Attached too, with a black band beside the camera; dropped.
+  Extended to every page and wellness on 2026-12-12 (Sea approved the
+  boards): a page that was one card with blocks inside drew a box in a
+  box; one card per block reads like Control Center. Settings stays at
+  two cards, because a card per row was too busy (Sea). The back button
+  became a sliver of the parent page because the panel is reached in
+  passing with a trackpad (see "Every page can be swiped").
 - Now playing goes through the perl-hosted helper rather than per-app
   AppleScript (the first version, Spotify and Music only), because most
   listening happens in a browser.

@@ -22,6 +22,20 @@ enum ModuleGrid {
     /// The width tab content gets (see `ExpandedView`).
     static let contentWidth = NotchGeometry.expandedSize.width - 2 * (NotchGeometry.expandedEar + 14)
 
+    /// Corners of a slim card in a list (a clip, a notification).
+    static let rowRadius: CGFloat = 18
+    /// Inside padding of a floating card: its `inset`, so corners stay
+    /// concentric.
+    static let pad: CGFloat = inset
+    /// Height a tab's content gets below the tab bar (280 − 32 − 8 − 20).
+    static let contentHeight: CGFloat = 220
+    /// One of three equal columns (the Usage page, the session cards).
+    static let third = (contentWidth - 2 * gap) / 3
+    /// Height of `rows` equal rows in `height`, `gap` apart.
+    static func rowHeight(_ rows: Int, in height: CGFloat = contentHeight) -> CGFloat {
+        (height - CGFloat(rows - 1) * gap) / CGFloat(rows)
+    }
+
     /// The width of `span` of the four columns.
     static func width(_ span: Int, in width: CGFloat = contentWidth) -> CGFloat {
         let column = (width - CGFloat(columns - 1) * gap) / CGFloat(columns)
@@ -98,6 +112,119 @@ extension View {
             ModuleSurface(
                 shape: Capsule(),
                 nestedShape: RoundedRectangle(cornerRadius: NT.radiusContainer, style: .continuous)))
+    }
+}
+
+extension View {
+    /// Content on a floating card of its own: padded, filling the space it
+    /// is given, aligned top-leading.
+    func floatingCard(
+        padding: CGFloat = ModuleGrid.pad, radius: CGFloat = ModuleGrid.radius,
+        alignment: Alignment = .topLeading
+    ) -> some View {
+        self.padding(padding)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: alignment)
+            .module(radius: radius)
+    }
+}
+
+/// The surface of a control (a pill, a segmented switch). Attached: its
+/// fill as always. Island, on the panel: a floating pill of its own.
+/// Island, inside a card: an outline only, never a second platter.
+struct ControlSurface<S: InsettableShape>: ViewModifier {
+    let shape: S
+    var fill: Color = NT.fill
+    @Environment(\.floatingCards) private var floating
+    @Environment(\.inModule) private var nested
+
+    func body(content: Content) -> some View {
+        if !floating {
+            content.background(fill, in: shape)
+        } else if nested {
+            content.overlay(shape.strokeBorder(NT.hairline, lineWidth: 1))
+        } else {
+            content.modifier(
+                ModuleSurface(
+                    shape: shape,
+                    nestedShape: RoundedRectangle(cornerRadius: NT.radiusContainer, style: .continuous)))
+        }
+    }
+}
+
+extension View {
+    func controlSurface<S: InsettableShape>(_ shape: S, fill: Color = NT.fill) -> some View {
+        modifier(ControlSurface(shape: shape, fill: fill))
+    }
+}
+
+/// Island: one row of a list (a notification, a notice) as a slim card of
+/// its own. Elsewhere: unchanged.
+struct RowCard: ViewModifier {
+    var horizontal: CGFloat = NSpace.l
+    var vertical: CGFloat = NSpace.xs
+    @Environment(\.floatingCards) private var floating
+    func body(content: Content) -> some View {
+        if floating {
+            content.padding(.horizontal, horizontal).padding(.vertical, vertical)
+                .module(radius: ModuleGrid.rowRadius)
+        } else {
+            content
+        }
+    }
+}
+
+/// Island: a detail page (wellness numbers, a calendar event) has no back
+/// button. It lies over its parent, a sliver of which peeks at the left
+/// edge with a grab bar; a click there, or a swipe right, goes back.
+struct DetailSliver: View {
+    let back: () -> Void
+
+    var body: some View {
+        Button(action: back) {
+            Capsule().fill(NT.text3).frame(width: 3, height: 28)
+                .frame(width: 12)
+                .frame(maxHeight: .infinity)
+                .module(radius: NSpace.s)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help("Back (or swipe right)")
+        .accessibilityLabel(Text(verbatim: "Back"))
+    }
+}
+
+extension View {
+    /// Island: `self` as a detail page beside its parent's sliver.
+    func detailPage(back: @escaping () -> Void) -> some View {
+        HStack(spacing: NSpace.m) {
+            DetailSliver(back: back)
+            self
+        }
+    }
+}
+
+/// "Swipe right for …", shown the first three times a detail page opens
+/// (the count is kept in `UserDefaults`), always in snapshots.
+struct DetailHint: View {
+    let parent: String
+    static let key = "detailBackHints"
+    static let times = 3
+    @Environment(\.isSnapshot) private var snapshot
+    @State private var shown: Bool?
+
+    var body: some View {
+        Group {
+            if shown ?? snapshot {
+                Text(verbatim: "Swipe right for \(parent) \u{203A}\u{203A}")
+                    .nfont(.caption).foregroundStyle(NT.text3).lineLimit(1).fixedSize()
+            }
+        }
+        .onAppear {
+            guard !snapshot, shown == nil else { return }
+            let seen = UserDefaults.standard.integer(forKey: Self.key)
+            shown = seen < Self.times
+            if seen < Self.times { UserDefaults.standard.set(seen + 1, forKey: Self.key) }
+        }
     }
 }
 

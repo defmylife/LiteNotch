@@ -41,6 +41,7 @@ struct SettingsTab: View {
     @ObservedObject var model: PanelState
 
     @Environment(\.clockOffsetMs) private var offset
+    @Environment(\.floatingCards) private var floating
     @State private var draft: Settings
     @State private var pending: DispatchWorkItem?
     /// The hue strip was asked for (it also shows for a custom accent).
@@ -60,19 +61,43 @@ struct SettingsTab: View {
     private var send: (ShellCommand) -> Void { model.send }
 
     var body: some View {
-        HStack(alignment: .top, spacing: NSpace.l) {
-            sidebar
-                .frame(width: 132)
-            Rectangle().fill(NT.hairline).frame(width: 1).accessibilityHidden(true)
-            NotchScroll {
-                VStack(alignment: .leading, spacing: NSpace.m) { pane }
-                    .padding(.leading, NSpace.xs)
-                    .padding(.trailing, NSpace.xxs)
-                    .padding(.vertical, NSpace.xxs)
-                    .frame(maxWidth: .infinity, alignment: .topLeading)
+        Group {
+            if floating {
+                // Island: exactly two cards, the sidebar and the pane (Sea:
+                // a card per row was too busy).
+                HStack(alignment: .top, spacing: ModuleGrid.gap) {
+                    sidebar
+                        .padding(NSpace.s)
+                        .frame(width: 132 + 2 * NSpace.s)
+                        .frame(maxHeight: .infinity)
+                        .module()
+                    NotchScroll {
+                        VStack(alignment: .leading, spacing: NSpace.m) { pane }
+                            .padding(.horizontal, NSpace.l)
+                            .padding(.vertical, NSpace.l)
+                            .frame(maxWidth: .infinity, alignment: .topLeading)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    .clipShape(RoundedRectangle(cornerRadius: ModuleGrid.radius, style: .continuous))
+                    .module()
+                    .id(model.settingsSection)
+                }
+            } else {
+                HStack(alignment: .top, spacing: NSpace.l) {
+                    sidebar
+                        .frame(width: 132)
+                    Rectangle().fill(NT.hairline).frame(width: 1).accessibilityHidden(true)
+                    NotchScroll {
+                        VStack(alignment: .leading, spacing: NSpace.m) { pane }
+                            .padding(.leading, NSpace.xs)
+                            .padding(.trailing, NSpace.xxs)
+                            .padding(.vertical, NSpace.xxs)
+                            .frame(maxWidth: .infinity, alignment: .topLeading)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    .id(model.settingsSection)
+                }
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .id(model.settingsSection)
         }
         .onChange(of: draft) { _, new in schedule(new) }
         .onChange(of: vm.settings) { _, incoming in

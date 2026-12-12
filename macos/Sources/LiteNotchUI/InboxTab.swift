@@ -4,6 +4,7 @@ struct InboxTab: View {
     let vm: ViewModel
     @ObservedObject var model: PanelState
     @Environment(\.clockOffsetMs) private var offset
+    @Environment(\.floatingCards) private var floating
 
     private var send: (ShellCommand) -> Void { model.send }
 
@@ -18,7 +19,7 @@ struct InboxTab: View {
 
     var body: some View {
         let now = nowMs(Date(), offset: offset)
-        VStack(spacing: NSpace.m) {
+        VStack(spacing: floating ? NSpace.l : NSpace.m) {
             HStack(spacing: NSpace.m) {
                 if vm.inbox.dnd {
                     Image(systemName: "moon.fill").glyph(NGlyph.small).foregroundStyle(NT.accentText)
@@ -47,14 +48,26 @@ struct InboxTab: View {
                         ? "Notifications from LiteNotch, Claude Code and other apps appear here."
                         : "Notifications from LiteNotch and Claude Code appear here.")
             } else {
-                NotchScroll {
-                    ForEach(Array(rows.enumerated()), id: \.element.id) { i, n in
-                        row(n, isBanner: n.id == vm.inbox.banner?.id, now: now)
-                        if i < rows.count - 1 { Hairline().padding(.horizontal, NSpace.s) }
+                if floating {
+                    // Island: each notification is a card, like macOS's own.
+                    NotchScroll {
+                        VStack(spacing: NSpace.m) {
+                            ForEach(rows, id: \.id) { n in
+                                row(n, isBanner: n.id == vm.inbox.banner?.id, now: now)
+                                    .modifier(RowCard(horizontal: NSpace.s, vertical: 0))
+                            }
+                        }
                     }
-                    .padding(.horizontal, NSpace.s)
+                } else {
+                    NotchScroll {
+                        ForEach(Array(rows.enumerated()), id: \.element.id) { i, n in
+                            row(n, isBanner: n.id == vm.inbox.banner?.id, now: now)
+                            if i < rows.count - 1 { Hairline().padding(.horizontal, NSpace.s) }
+                        }
+                        .padding(.horizontal, NSpace.s)
+                    }
+                    .padding(.horizontal, -6)
                 }
-                .padding(.horizontal, -6)
             }
         }
     }
@@ -112,7 +125,7 @@ struct InboxTab: View {
         }
         .padding(.leading, NSpace.m).padding(.trailing, NSpace.xs)
         .frame(height: 32)
-        .background(NT.fill, in: RoundedRectangle(cornerRadius: NT.radiusControl, style: .continuous))
+        .modifier(NoticeSurface())
     }
 
     private func row(_ n: NotificationItem, isBanner: Bool, now: Int) -> some View {
@@ -160,5 +173,17 @@ struct InboxTab: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
+    }
+}
+
+/// The turn-on prompt: a card of its own in the Island style.
+private struct NoticeSurface: ViewModifier {
+    @Environment(\.floatingCards) private var floating
+    func body(content: Content) -> some View {
+        if floating {
+            content.padding(.horizontal, NSpace.xs).frame(height: 40).module(radius: ModuleGrid.rowRadius)
+        } else {
+            content.background(NT.fill, in: RoundedRectangle(cornerRadius: NT.radiusControl, style: .continuous))
+        }
     }
 }

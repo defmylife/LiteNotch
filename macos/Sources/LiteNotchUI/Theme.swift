@@ -896,11 +896,24 @@ struct TextPill: View {
                 .lineLimit(1).fixedSize()
                 .padding(.horizontal, NSpace.m)
                 .frame(height: height)
-                .background(background, in: Capsule())
+                .modifier(PillBackground(fill: background))
                 .contentShape(Capsule())
                 .controlHover(Capsule())
         }
         .buttonStyle(.plain)
+    }
+}
+
+/// A pill's own colour (an accent button) stays; the plain fill becomes
+/// the floating or outline surface in the Island style (`ControlSurface`).
+private struct PillBackground: ViewModifier {
+    let fill: Color
+    func body(content: Content) -> some View {
+        if fill == NT.fill {
+            content.controlSurface(Capsule())
+        } else {
+            content.background(fill, in: Capsule())
+        }
     }
 }
 
@@ -1103,7 +1116,7 @@ struct SegmentedPill<Value: Hashable>: View {
             }
         }
         .padding(NSpace.xxs)
-        .background(NT.fill, in: Capsule())
+        .controlSurface(Capsule())
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text(verbatim: label))
     }

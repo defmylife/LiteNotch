@@ -5,10 +5,12 @@ import SwiftUI
 /// itself is phase 2.
 struct CopyForNotionButton: View {
     let send: (ShellCommand) -> Void
+    /// "Copy" alone, where the full words do not fit (Island's half card).
+    var short = false
     @State private var copied = false
 
     var body: some View {
-        TextPill(title: copied ? "Copied" : "Copy for Notion", height: NControl.small) {
+        TextPill(title: copied ? "Copied" : (short ? "Copy" : "Copy for Notion"), height: NControl.small) {
             send(.wellnessCopyDiary)
             copied = true
         }

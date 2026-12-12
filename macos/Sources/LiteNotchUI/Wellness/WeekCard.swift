@@ -7,6 +7,9 @@ import SwiftUI
 struct WeekCard: View {
     let wellness: WellnessView
     let nowMs: Int
+    /// Island's half card: no legend column; one line under the days says
+    /// what the rows are.
+    @Environment(\.floatingCards) private var floating
 
     var body: some View {
         Card(padding: NSpace.l, expand: true) {
@@ -15,8 +18,11 @@ struct WeekCard: View {
                 Spacer(minLength: 0)
                 grid
                 Spacer(minLength: 0)
+                if floating {
+                    legend("Rows: mood \u{b7} decisions \u{b7} screen")
+                }
             }
-            .padding(.trailing, NSpace.l)
+            .padding(.trailing, floating ? 0 : NSpace.l)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
         .accessibilityElement(children: .contain)
@@ -24,12 +30,14 @@ struct WeekCard: View {
     }
 
     private var grid: some View {
-        HStack(alignment: .top, spacing: NSpace.xs) {
-            VStack(alignment: .trailing, spacing: NSpace.xs) {
-                Color.clear.frame(width: 1, height: 32)
-                legend("mood").frame(height: 16)
-                legend("decisions").frame(height: 15)
-                legend("screen").frame(height: 13)
+        HStack(alignment: .top, spacing: floating ? NSpace.xxs : NSpace.xs) {
+            if !floating {
+                VStack(alignment: .trailing, spacing: NSpace.xs) {
+                    Color.clear.frame(width: 1, height: 32)
+                    legend("mood").frame(height: 16)
+                    legend("decisions").frame(height: 15)
+                    legend("screen").frame(height: 13)
+                }
             }
             ForEach(Array(wellness.week.enumerated()), id: \.offset) { i, d in
                 let isToday = i == wellness.week.count - 1

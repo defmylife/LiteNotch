@@ -127,6 +127,8 @@ struct WellnessDayCard: View {
     let day: DayView
     let config: DayConfig
     let today: WellnessToday
+    /// Island: the intention is a strip of its own under the grid.
+    @Environment(\.floatingCards) private var floating
 
     var body: some View {
         EverySecond(interval: 60) { now in
@@ -146,7 +148,7 @@ struct WellnessDayCard: View {
                         PlantIcon(stage: today.plantStage, size: 64)
                     }
                     Spacer(minLength: NSpace.m)
-                    if today.intention != nil || today.moodAm != nil {
+                    if !floating && (today.intention != nil || today.moodAm != nil) {
                         Hairline()
                         VStack(alignment: .leading, spacing: NSpace.xxs) {
                             CardLabel(intentionLabel, color: NT.accentText, strong: true)
@@ -164,7 +166,9 @@ struct WellnessDayCard: View {
         }
     }
 
-    private var intentionLabel: String {
+    private var intentionLabel: String { Self.intentionLabel(today) }
+
+    static func intentionLabel(_ today: WellnessToday) -> String {
         let mood = today.moodAm.flatMap { (1...5).contains($0) ? WellnessText.moods[$0 - 1] : nil }
         switch (today.intention, mood) {
         case (_?, let m?): return "Today\u{2019}s intention \u{b7} feeling \(m)"
@@ -219,6 +223,8 @@ struct GaugeBarsCard: View {
 /// Decisions made in the notch today, against the user's own average.
 struct DecisionsCard: View {
     let wellness: WellnessView
+    /// Island: three facts only; app switches are in the numbers.
+    @Environment(\.floatingCards) private var floating
 
     var body: some View {
         let t = wellness.today
@@ -236,8 +242,10 @@ struct DecisionsCard: View {
                     .foregroundStyle(NT.text1)
                 Text(verbatim: WellnessHomeText.decisionParts(t.decisions))
                     .nfont(.caption).foregroundStyle(NT.text2).lineLimit(1).minimumScaleFactor(0.8)
-                Text(verbatim: WellnessText.plural(t.appSwitches, "app switch", "app switches"))
-                    .nfont(.caption).foregroundStyle(NT.text2).lineLimit(1)
+                if !floating {
+                    Text(verbatim: WellnessText.plural(t.appSwitches, "app switch", "app switches"))
+                        .nfont(.caption).foregroundStyle(NT.text2).lineLimit(1)
+                }
                 Spacer(minLength: 0)
             }
             .frame(maxWidth: .infinity, alignment: .topLeading)
@@ -308,6 +316,76 @@ struct PlainlyCard: View {
         HStack {
             Text(verbatim: name).foregroundStyle(NT.text2)
             Spacer(minLength: NSpace.s)
+            Text(verbatim: value).monospacedDigit().foregroundStyle(NT.text1)
+        }
+        .nfont(.caption).lineLimit(1)
+    }
+}
+
+/// Island: the morning's intention as a strip under the grid.
+struct IntentionStrip: View {
+    let today: WellnessToday
+
+    var body: some View {
+        HStack(spacing: NSpace.l) {
+            CardLabel(WellnessDayCard.intentionLabel(today), color: NT.accentText, strong: true)
+                .fixedSize()
+            if let i = today.intention {
+                VText(i).nfont(.body).foregroundStyle(NT.text1).lineLimit(1)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, NSpace.xl)
+        .frame(height: 36)
+        .module(radius: ModuleGrid.rowRadius)
+    }
+}
+
+/// Island: "Today, plainly" as three small cards of at most three facts:
+/// the screen, decisions, the plant.
+struct PlainlyCards: View {
+    let wellness: WellnessView
+    let nowMs: Int
+
+    var body: some View {
+        let t = wellness.today
+        let avg = WellnessHomeText.average(wellness, "decisions")
+        VStack(spacing: ModuleGrid.gap) {
+            card("Screen") {
+                row("Screen time", WellnessText.duration(WellnessText.screenMs(t, nowMs: nowMs)))
+                row("Longest stretch", WellnessText.duration(t.longestStretchMs))
+                row("Breaks taken", "\(t.breaks)")
+            }
+            card("Decisions") {
+                row("Decisions", avg.map { "\(t.decisionsTotal) \u{b7} " + WellnessHomeText.avg($0) } ?? "\(t.decisionsTotal)")
+                row("App switches", "\(t.appSwitches)")
+            }
+            card("Plant") {
+                HStack(spacing: NSpace.s) {
+                    PlantIcon(stage: t.plantStage, size: 14)
+                    Text(verbatim: WellnessHomeText.watered(t.waterings)).nfont(.caption).foregroundStyle(NT.text1)
+                }
+                Text(verbatim: WellnessHomeText.plainlyNote(wellness))
+                    .nfont(.caption).foregroundStyle(NT.text3).lineLimit(1)
+            }
+        }
+    }
+
+    private func card<C: View>(_ label: String, @ViewBuilder _ content: () -> C) -> some View {
+        VStack(alignment: .leading, spacing: NSpace.xxs) {
+            CardLabel(label)
+            content()
+        }
+        .padding(.horizontal, NSpace.l)
+        .padding(.vertical, NSpace.s)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .module()
+    }
+
+    private func row(_ name: String, _ value: String) -> some View {
+        HStack {
+            Text(verbatim: name).foregroundStyle(NT.text2)
+            Spacer(minLength: 6)
             Text(verbatim: value).monospacedDigit().foregroundStyle(NT.text1)
         }
         .nfont(.caption).lineLimit(1)

@@ -4,12 +4,13 @@ struct AgentsTab: View {
     let vm: ViewModel
     @ObservedObject var model: PanelState
     @Environment(\.clockOffsetMs) private var offset
+    @Environment(\.floatingCards) private var floating
 
     private var send: (ShellCommand) -> Void { model.send }
     private var anyConnected: Bool { AgentsText.anyConnected(vm.agents) }
 
     var body: some View {
-        VStack(spacing: NSpace.m) {
+        VStack(spacing: floating ? NSpace.l : NSpace.m) {
             HStack(spacing: NSpace.m) {
                 SegmentedPill(
                     options: [(AgentsPane.sessions, "Sessions"), (AgentsPane.usage, "Usage")],
@@ -62,7 +63,32 @@ struct AgentsTab: View {
         .help("Opens Settings \u{203A} Agents, with every agent LiteNotch can connect to")
     }
 
-    private var sessions: some View {
+    @ViewBuilder private var sessions: some View {
+        if floating { sessionCards } else { sessionList }
+    }
+
+    /// Island: one card per session, three across; more scroll sideways.
+    private var sessionCards: some View {
+        let now = nowMs(Date(), offset: offset)
+        return SideScroll {
+            HStack(spacing: ModuleGrid.gap) {
+                ForEach(vm.agents.sessions, id: \.id) { s in
+                    Button {
+                        model.openSession(s)
+                    } label: {
+                        SessionCard(session: s, now: now)
+                            .floatingCard()
+                            .contentShape(RoundedRectangle(cornerRadius: ModuleGrid.radius, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                    .frame(width: ModuleGrid.third)
+                    .help(s.app == nil ? "Its terminal is not known yet" : "Show this session\u{2019}s window")
+                }
+            }
+        }
+    }
+
+    private var sessionList: some View {
         let now = nowMs(Date(), offset: offset)
         return NotchScroll {
             ForEach(Array(vm.agents.sessions.enumerated()), id: \.element.id) { i, s in
@@ -115,6 +141,33 @@ struct SessionRow: View {
     }
 }
 
+/// Island: a session as a card: project and age, its state, then which
+/// agent and its last words at the bottom.
+struct SessionCard: View {
+    let session: AgentSession
+    let now: Int
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: NSpace.s) {
+            HStack(alignment: .firstTextBaseline, spacing: NSpace.s) {
+                VText(session.project).nfont(.emphasis).foregroundStyle(NT.text1).lineLimit(1)
+                Spacer(minLength: 0)
+                Text(verbatim: Format.relative(from: session.lastEventMs, nowMs: now))
+                    .nfont(.caption).foregroundStyle(NT.text3).fixedSize()
+            }
+            StatusChip(status: session.status)
+            Spacer(minLength: 0)
+            Text(verbatim: Format.agentName(sessionId: session.id))
+                .nfont(.caption).foregroundStyle(NT.text3).lineLimit(1)
+            if let m = session.lastMessage, !m.isEmpty {
+                VText(m).nfont(.body).foregroundStyle(NT.text1).lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .help(Format.sessionDetail(session))
+    }
+}
+
 struct StatusChip: View {
     let status: AgentStatus
 
@@ -161,6 +214,8 @@ struct UsagePane: View {
     /// Models and projects over the seven days instead of today.
     @State private var sharesWeek = false
     @Environment(\.clockOffsetMs) private var offset
+    /// Island: each limit, the week and each list on a card of its own.
+    @Environment(\.floatingCards) private var floating
 
     private var hasClaudeLimits: Bool {
         usage.fiveHour != nil || usage.sevenDay != nil || usage.web.contains { $0.id == ClaudeAppSignIn.accountId }
@@ -183,82 +238,104 @@ struct UsagePane: View {
                 .padding(.horizontal, 40)
             }
         } else {
-            HStack(alignment: .top, spacing: NPanel.leadCardGap) {
-                limits.frame(width: NPanel.leadCardWidth)
-                breakdown.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            if floating {
+                HStack(alignment: .top, spacing: ModuleGrid.gap) {
+                    limits.frame(width: ModuleGrid.third)
+                    breakdownCards
+                }
+            } else {
+                HStack(alignment: .top, spacing: NPanel.leadCardGap) {
+                    limits.frame(width: NPanel.leadCardWidth)
+                    breakdown.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                }
             }
         }
     }
 
     // MARK: Limits
 
-    private var limits: some View {
-        Card(padding: 12, expand: true) {
-            let now = nowMs(Date(), offset: offset)
+    @ViewBuilder private var limits: some View {
+        if floating {
             NotchScroll {
-                VStack(alignment: .leading, spacing: NSpace.l) {
-                    VStack(alignment: .leading, spacing: NSpace.s) {
-                        SectionLabel(text: "Claude Code")
-                        if let w = usage.fiveHour {
-                            windowRow("5-hour", w.usedPct, w.resetsAtMs, 300, now)
-                        }
-                        if let w = usage.sevenDay {
-                            windowRow("7-day", w.usedPct, w.resetsAtMs, 10_080, now)
-                        }
-                        if !hasClaudeLimits {
-                            Text(verbatim: statusline == true ? UsageText.waiting : UsageText.offer)
-                                .nfont(.caption).foregroundStyle(NT.text3).fixedSize(horizontal: false, vertical: true)
-                            if statusline != true { showLimitsButton }
-                        }
+                VStack(alignment: .leading, spacing: ModuleGrid.gap) {
+                    limitBlocks(nowMs(Date(), offset: offset))
+                }
+            }
+        } else {
+            Card(padding: 12, expand: true) {
+                NotchScroll {
+                    VStack(alignment: .leading, spacing: NSpace.l) {
+                        limitBlocks(nowMs(Date(), offset: offset))
                     }
-                    if let app = usage.web.first(where: { $0.id == ClaudeAppSignIn.accountId }) {
-                        VStack(alignment: .leading, spacing: NSpace.s) {
-                            SectionLabel(text: "Claude Desktop")
-                            if let w = app.fiveHour { windowRow("5-hour", w.usedPct, w.resetsAtMs, 300, now) }
-                            if let w = app.sevenDay { windowRow("7-day", w.usedPct, w.resetsAtMs, 10_080, now) }
-                            if app.fiveHour == nil && app.sevenDay == nil {
-                                Text(verbatim: app.error ?? "Read when you come to Claude Desktop.")
-                                    .nfont(.caption).foregroundStyle(app.error != nil ? NT.deny : NT.text3)
-                                    .fixedSize(horizontal: false, vertical: true)
-                            }
-                        }
+                    .frame(maxWidth: .infinity, alignment: .topLeading)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private func limitBlocks(_ now: Int) -> some View {
+        VStack(alignment: .leading, spacing: NSpace.s) {
+            SectionLabel(text: "Claude Code")
+            if let w = usage.fiveHour {
+                windowRow("5-hour", w.usedPct, w.resetsAtMs, 300, now)
+            }
+            if let w = usage.sevenDay {
+                windowRow("7-day", w.usedPct, w.resetsAtMs, 10_080, now)
+            }
+            if !hasClaudeLimits {
+                Text(verbatim: statusline == true ? UsageText.waiting : UsageText.offer)
+                    .nfont(.caption).foregroundStyle(NT.text3).fixedSize(horizontal: false, vertical: true)
+                if statusline != true { showLimitsButton }
+            }
+        }
+        .modifier(LimitCard())
+        if let app = usage.web.first(where: { $0.id == ClaudeAppSignIn.accountId }) {
+            VStack(alignment: .leading, spacing: NSpace.s) {
+                SectionLabel(text: "Claude Desktop")
+                if let w = app.fiveHour { windowRow("5-hour", w.usedPct, w.resetsAtMs, 300, now) }
+                if let w = app.sevenDay { windowRow("7-day", w.usedPct, w.resetsAtMs, 10_080, now) }
+                if app.fiveHour == nil && app.sevenDay == nil {
+                    Text(verbatim: app.error ?? "Read when you come to Claude Desktop.")
+                        .nfont(.caption).foregroundStyle(app.error != nil ? NT.deny : NT.text3)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .modifier(LimitCard())
+        }
+        if let codex = usage.codex, hasCodexLimits {
+            let windows = [codex.primary, codex.secondary].compactMap { $0 }
+            VStack(alignment: .leading, spacing: NSpace.s) {
+                SectionLabel(text: "Codex")
+                // Readings come only with Codex's replies: after
+                // a quiet spell every window has reset since.
+                if windows.allSatisfy({ ($0.resetsAtMs ?? Int.max) <= now }) {
+                    Text(verbatim: UsageText.codexWaiting)
+                        .nfont(.caption).foregroundStyle(NT.text3)
+                        .fixedSize(horizontal: false, vertical: true)
+                } else {
+                    ForEach(Array(windows.enumerated()), id: \.offset) { _, w in
+                        windowRow(Format.windowName(minutes: w.windowMins), w.usedPct, w.resetsAtMs, w.windowMins, now)
                     }
-                    if let codex = usage.codex, hasCodexLimits {
-                        let windows = [codex.primary, codex.secondary].compactMap { $0 }
-                        VStack(alignment: .leading, spacing: NSpace.s) {
-                            SectionLabel(text: "Codex")
-                            // Readings come only with Codex's replies: after
-                            // a quiet spell every window has reset since.
-                            if windows.allSatisfy({ ($0.resetsAtMs ?? Int.max) <= now }) {
-                                Text(verbatim: UsageText.codexWaiting)
-                                    .nfont(.caption).foregroundStyle(NT.text3)
-                                    .fixedSize(horizontal: false, vertical: true)
-                            } else {
-                                ForEach(Array(windows.enumerated()), id: \.offset) { _, w in
-                                    windowRow(Format.windowName(minutes: w.windowMins), w.usedPct, w.resetsAtMs, w.windowMins, now)
-                                }
-                            }
-                        }
-                    }
-                    if !antigravityGroups.isEmpty {
-                        // Models in a group share its two limits, so each
-                        // group is its own small block under one heading.
-                        VStack(alignment: .leading, spacing: NSpace.m) {
-                            SectionLabel(text: "Antigravity")
-                            ForEach(Array(antigravityGroups.enumerated()), id: \.offset) { _, g in
-                                VStack(alignment: .leading, spacing: NSpace.xs) {
-                                    Text(verbatim: g.name).nfont(.caption).foregroundStyle(NT.text2).lineLimit(1)
-                                    ForEach(Array(g.windows.enumerated()), id: \.offset) { _, w in
-                                        windowRow(
-                                            Format.windowName(minutes: w.windowMins), w.usedPct, w.resetsAtMs, w.windowMins, now)
-                                    }
-                                }
-                            }
+                }
+            }
+            .modifier(LimitCard())
+        }
+        if !antigravityGroups.isEmpty {
+            // Models in a group share its two limits, so each
+            // group is its own small block under one heading.
+            VStack(alignment: .leading, spacing: NSpace.m) {
+                SectionLabel(text: "Antigravity")
+                ForEach(Array(antigravityGroups.enumerated()), id: \.offset) { _, g in
+                    VStack(alignment: .leading, spacing: NSpace.xs) {
+                        Text(verbatim: g.name).nfont(.caption).foregroundStyle(NT.text2).lineLimit(1)
+                        ForEach(Array(g.windows.enumerated()), id: \.offset) { _, w in
+                            windowRow(
+                                Format.windowName(minutes: w.windowMins), w.usedPct, w.resetsAtMs, w.windowMins, now)
                         }
                     }
                 }
-                .frame(maxWidth: .infinity, alignment: .topLeading)
             }
+            .modifier(LimitCard())
         }
     }
 
@@ -355,6 +432,67 @@ struct UsagePane: View {
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .padding(.horizontal, NSpace.xxl)
+        }
+    }
+
+    /// Island: the week on a card two columns wide, the two lists under
+    /// it on a card each.
+    @ViewBuilder private var breakdownCards: some View {
+        if Format.hasTokenData(usage) {
+            let today = usage.week.last
+            let weekTokens = usage.week.reduce(0) { $0 + $1.tokens }
+            let weekCost = usage.week.reduce(0) { $0 + $1.costMicros }
+            let unit = { (tokens: Int, micros: Int) in
+                chartCost ? Format.cost(micros: micros) : Format.tokens(tokens)
+            }
+            NotchScroll {
+                VStack(spacing: ModuleGrid.gap) {
+                    VStack(alignment: .leading, spacing: NSpace.xs) {
+                        HStack(alignment: .center, spacing: NSpace.xs) {
+                            Text(verbatim: unit(today?.tokens ?? 0, today?.costMicros ?? 0))
+                                .nfont(.emphasis).monospacedDigit().foregroundStyle(NT.text1).fixedSize()
+                            Text(verbatim: "today").nfont(.caption).foregroundStyle(NT.text3).fixedSize()
+                            Text(verbatim: unit(weekTokens, weekCost))
+                                .nfont(.emphasis).monospacedDigit().foregroundStyle(NT.text1)
+                                .fixedSize().padding(.leading, NSpace.s)
+                            Text(verbatim: "7 days").nfont(.caption).foregroundStyle(NT.text3).fixedSize()
+                            Spacer(minLength: NSpace.m)
+                            SegmentedPill(
+                                options: [(false, "Tokens"), (true, "Cost")], selection: $chartCost,
+                                label: "Chart unit", height: NControl.small)
+                        }
+                        .help(UsageText.costHint)
+                        if !usage.week.isEmpty {
+                            WeekChart(days: usage.week, cost: chartCost, hovered: $hoveredDay, barHeight: 20)
+                        }
+                        if let i = hoveredDay, usage.week.indices.contains(i) {
+                            DayDetail(day: usage.week[i], cost: chartCost)
+                        } else {
+                            AgentLegend(totals: Format.agentTotals(usage.week), cost: chartCost)
+                        }
+                    }
+                    .padding(.horizontal, NSpace.l)
+                    .padding(.vertical, NSpace.m)
+                    .frame(maxWidth: .infinity, alignment: .topLeading)
+                    .module()
+                    HStack(alignment: .top, spacing: ModuleGrid.gap) {
+                        shares("By model", Array((sharesWeek ? usage.weekModels : usage.models).prefix(3)))
+                            .overlay(alignment: .topTrailing) {
+                                SegmentedPill(
+                                    options: [(false, "Today"), (true, "7d")], selection: $sharesWeek,
+                                    label: "Range", height: 18)
+                            }
+                            .padding(.horizontal, NSpace.l).padding(.vertical, NSpace.m).module()
+                        shares("By project", Array((sharesWeek ? usage.weekProjects : usage.projects).prefix(3)))
+                            .padding(.horizontal, NSpace.l).padding(.vertical, NSpace.m).module()
+                    }
+                }
+            }
+        } else {
+            Text(verbatim: UsageText.tokensHint)
+                .nfont(.body).foregroundStyle(NT.text3)
+                .multilineTextAlignment(.center)
+                .floatingCard(alignment: .center)
         }
     }
 
@@ -492,5 +630,33 @@ struct DayDetail: View {
             AgentLegend(totals: day.agents, cost: cost)
         }
         .lineLimit(1)
+    }
+}
+
+/// Island: one agent's limits on a card of its own.
+private struct LimitCard: ViewModifier {
+    @Environment(\.floatingCards) private var floating
+    func body(content: Content) -> some View {
+        if floating {
+            content.padding(NSpace.l).frame(maxWidth: .infinity, alignment: .leading).module()
+        } else {
+            content
+        }
+    }
+}
+
+/// A row that scrolls sideways; in snapshots (which draw no scroll view)
+/// its start, cut off at the right edge.
+private struct SideScroll<Content: View>: View {
+    @Environment(\.isSnapshot) private var snapshot
+    @ViewBuilder var content: Content
+    var body: some View {
+        if snapshot {
+            content.fixedSize(horizontal: true, vertical: false)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .clipped()
+        } else {
+            ScrollView(.horizontal, showsIndicators: false) { content }
+        }
     }
 }

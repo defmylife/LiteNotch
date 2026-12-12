@@ -898,8 +898,9 @@ struct ExpandedView: View {
                     .modifier(
                         TabSurface(
                             ear: ear,
-                            onCard: model.layout.island
-                                && !(model.tab == .home && HomeTab.floatsOwnCards(vm, model)))
+                            // Island: every tab lays out its own floating
+                            // cards; only the welcome sits on one card.
+                            onCard: model.layout.island && model.tab == .home && model.welcome)
                     )
                     .overlay {
                         if let q = model.deleteConfirm {

@@ -10,12 +10,94 @@ struct WellnessAnalyticsView: View {
     let back: () -> Void
     let send: (ShellCommand) -> Void
     @State private var metric = "decisions"
+    @Environment(\.floatingCards) private var floating
 
     private var selected: WellnessSeries? {
         wellness.series.first { $0.metric == metric } ?? wellness.series.first
     }
 
     var body: some View {
+        if floating {
+            tiles.detailPage(back: back)
+        } else {
+            page
+        }
+    }
+
+    /// Island: one fact per small tile, four to a row; the chart across two
+    /// columns and the suggestions beside it. No back button: Home peeks
+    /// at the left edge (`detailPage`).
+    private var tiles: some View {
+        VStack(alignment: .leading, spacing: NSpace.l) {
+            HStack(alignment: .firstTextBaseline, spacing: NSpace.s) {
+                Text(verbatim: "Wellness analytics").nfont(.emphasis).foregroundStyle(NT.text1)
+                Text(verbatim: "14 days").nfont(.caption).foregroundStyle(NT.text3)
+                Spacer(minLength: 4)
+                DetailHint(parent: "Home")
+            }
+            if wellness.series.isEmpty {
+                Text(verbatim: "Your numbers are off. Turn them on in Settings \u{203A} Day \u{203A} Wellness.")
+                    .nfont(.body).foregroundStyle(NT.text2)
+                    .floatingCard()
+            } else {
+                let columns = Array(repeating: GridItem(.flexible(), spacing: NSpace.m), count: 4)
+                LazyVGrid(columns: columns, spacing: NSpace.m) {
+                    ForEach(wellness.series, id: \.metric) { tile($0) }
+                }
+                HStack(alignment: .top, spacing: NSpace.m) {
+                    if let s = selected {
+                        VStack(alignment: .leading, spacing: NSpace.s) {
+                            HStack {
+                                VText(s.label).nfont(.captionStrong).foregroundStyle(NT.text1)
+                                Spacer(minLength: 4)
+                                Text(verbatim: "your average " + WellnessText.value(s.average, unit: s.unit))
+                                    .nfont(.caption).foregroundStyle(NT.text3)
+                            }
+                            .lineLimit(1)
+                            WellnessChart(series: s)
+                        }
+                        .floatingCard(padding: NSpace.l)
+                        // Two of the four columns, as the tiles above.
+                        .frame(width: 2 * Self.column + NSpace.m)
+                    }
+                    let shown = Array(wellness.insights.prefix(2))
+                    if shown.isEmpty { insightPlaceholder }
+                    ForEach(shown, id: \.id) { insightCard($0) }
+                }
+                .frame(maxHeight: .infinity)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    /// One of the four tile columns, beside Home's sliver.
+    static let column = (ModuleGrid.contentWidth - 12 - NSpace.m - 3 * NSpace.m) / 4
+
+    private func tile(_ s: WellnessSeries) -> some View {
+        let on = s.metric == (selected?.metric ?? "")
+        return Button {
+            metric = s.metric
+        } label: {
+            VStack(alignment: .leading, spacing: NSpace.xxs) {
+                VText(s.label).nfont(.caption).foregroundStyle(on ? NT.text1 : NT.text2).lineLimit(1)
+                Text(verbatim: WellnessHomeText.today(s))
+                    .nfont(.emphasis).monospacedDigit().foregroundStyle(NT.text1).lineLimit(1)
+            }
+            .padding(.horizontal, NSpace.l)
+            .padding(.vertical, NSpace.s)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .module(radius: ModuleGrid.rowRadius)
+            .overlay(
+                RoundedRectangle(cornerRadius: ModuleGrid.rowRadius, style: .continuous)
+                    .strokeBorder(on ? NT.text3 : Color.clear, lineWidth: 1)
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
+
+    @ViewBuilder private var page: some View {
         if wellness.series.isEmpty {
             VStack(alignment: .leading, spacing: NSpace.m) {
                 backRow

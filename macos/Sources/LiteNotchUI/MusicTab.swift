@@ -4,12 +4,87 @@ import SwiftUI
 struct MusicTab: View {
     let vm: ViewModel
     @ObservedObject var model: PanelState
+    @Environment(\.floatingCards) private var floating
 
     var body: some View {
-        if let m = vm.media {
+        if floating {
+            cards(vm.media)
+        } else if let m = vm.media {
             playing(m)
         } else {
             empty
+        }
+    }
+
+    /// Island: artwork, track and transport as three cards on the 50:50
+    /// grid (the same facts as the one-card layout).
+    private func cards(_ m: MediaView?) -> some View {
+        HStack(spacing: ModuleGrid.gap) {
+            ArtworkView(
+                path: m?.artworkPath, size: ModuleGrid.contentHeight - 2 * ModuleGrid.pad, radius: NT.radiusContainer, dimmed: m == nil
+            )
+            .floatingCard(alignment: .center)
+            .frame(width: ModuleGrid.width(2))
+            VStack(spacing: ModuleGrid.gap) {
+                if let m {
+                    track(m).floatingCard()
+                    transport(m).floatingCard(alignment: .center)
+                } else {
+                    emptyText.floatingCard(alignment: .leading)
+                }
+            }
+        }
+    }
+
+    private func track(_ m: MediaView) -> some View {
+        VStack(alignment: .leading, spacing: NSpace.xxs) {
+            HStack(alignment: .firstTextBaseline, spacing: NSpace.m) {
+                VText(m.title.isEmpty ? "Unknown title" : m.title)
+                    .nfont(.heading).foregroundStyle(NT.text1).lineLimit(1)
+                Spacer(minLength: 4)
+                if !m.app.isEmpty {
+                    VText(m.app).nfont(.caption).foregroundStyle(NT.text3).lineLimit(1).fixedSize()
+                }
+            }
+            if !m.artist.isEmpty {
+                VText(m.artist).nfont(.bodyMedium).foregroundStyle(NT.text2).lineLimit(1)
+            }
+            if !m.album.isEmpty {
+                VText(m.album).nfont(.caption).foregroundStyle(NT.text3).lineLimit(1)
+            }
+            if !m.controllable {
+                Text(verbatim: MediaText.notControllable).nfont(.caption).foregroundStyle(NT.text3)
+                    .lineLimit(2).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    private func transport(_ m: MediaView) -> some View {
+        VStack(spacing: NSpace.s) {
+            MediaProgress(media: m)
+            if m.controllable {
+                MediaControls(media: m, size: 38, spacing: NSpace.xl, send: model.send)
+                    .frame(maxWidth: .infinity)
+            }
+        }
+    }
+
+    private var emptyText: some View {
+        let off = !vm.settings.media.enabled
+        return VStack(alignment: .leading, spacing: NSpace.s) {
+            Text(verbatim: off ? "Now playing is off" : "Nothing playing")
+                .nfont(.heading).foregroundStyle(NT.text2)
+            Text(
+                verbatim: off
+                    ? "Turn it on to see and control what\u{2019}s playing."
+                    : "Play something in Music, Spotify or a browser and it shows up here."
+            )
+            .nfont(.body).foregroundStyle(NT.text3)
+            .fixedSize(horizontal: false, vertical: true)
+            if off {
+                TextPill(title: "Turn on in Settings", height: NControl.regular) { model.openSettings(.music) }
+                    .padding(.top, NSpace.xs)
+            }
         }
     }
 

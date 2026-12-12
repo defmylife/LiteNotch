@@ -102,7 +102,7 @@ struct CheckInCard: View {
             }
         }
         .padding(.horizontal, NSpace.m).frame(height: NControl.regular)
-        .background(NT.fillHi, in: RoundedRectangle(cornerRadius: NT.radiusControl, style: .continuous))
+        .controlSurface(RoundedRectangle(cornerRadius: NT.radiusControl, style: .continuous), fill: NT.fillHi)
     }
 
     private func save() {

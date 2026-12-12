@@ -588,6 +588,7 @@ private struct EventPage: View {
     let key: String
 
     @Environment(\.clockOffsetMs) private var offset
+    @Environment(\.floatingCards) private var floating
     @State private var error: String?
     @State private var busy = false
     @State private var copied = false
@@ -599,6 +600,139 @@ private struct EventPage: View {
     }
 
     var body: some View {
+        Group {
+            if floating {
+                cards.detailPage(back: back)
+            } else {
+                page
+            }
+        }
+        .onAppear(perform: request)
+        .onChange(of: key) { _, _ in
+            copied = false
+            error = nil
+            request()
+        }
+    }
+
+    /// The core's detail, or one built from the list's line until it comes.
+    private var shown: EventDetail? {
+        if let d = detail { return d }
+        guard let e = listed else { return nil }
+        return EventDetail(
+            id: e.id, title: e.title, startMs: e.startMs, endMs: e.endMs, calendar: e.calendar,
+            color: e.color, location: e.location, notes: "", notesTruncated: false, url: "",
+            organizer: "", attendees: [], attendeesMore: 0, recurring: false, canEdit: false)
+    }
+
+    /// Island: a title bar, then When, Where and Guests on cards of their
+    /// own, the notes under them.
+    private var cards: some View {
+        VStack(alignment: .leading, spacing: ModuleGrid.gap) {
+            header
+                .padding(.horizontal, NSpace.l)
+                .frame(height: 40)
+                .module(radius: ModuleGrid.rowRadius)
+            if let error {
+                WarningText(text: error).nfont(.caption).padding(.horizontal, NSpace.xs)
+            }
+            if let d = shown {
+                HStack(spacing: ModuleGrid.gap) {
+                    VStack(alignment: .leading, spacing: NSpace.xxs) { whenCard(d) }.floatingCard(padding: NSpace.l)
+                    VStack(alignment: .leading, spacing: NSpace.xxs) { whereCard(d) }.floatingCard(padding: NSpace.l)
+                    VStack(alignment: .leading, spacing: NSpace.xxs) { guestsCard(d) }.floatingCard(padding: NSpace.l)
+                }
+                .frame(height: 104)
+                VStack(alignment: .leading, spacing: NSpace.xxs) {
+                    cardLabel("Notes")
+                    if d.notes.isEmpty {
+                        Text(verbatim: "No notes").nfont(.body).foregroundStyle(NT.text3)
+                    } else {
+                        NotchScroll {
+                            Text(verbatim: d.notes).nfont(.body).foregroundStyle(NT.text2)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .textSelection(.enabled)
+                            if d.notesTruncated {
+                                Text(verbatim: "The rest is in Calendar.").nfont(.caption).foregroundStyle(NT.text3)
+                            }
+                        }
+                    }
+                }
+                .floatingCard(padding: NSpace.l)
+            } else {
+                EmptyState(
+                    symbol: "calendar.badge.minus", title: "This event is not listed any more",
+                    hint: "It was deleted or moved, or it has ended."
+                )
+                .floatingCard(alignment: .center)
+            }
+        }
+    }
+
+    private func cardLabel(_ text: String) -> some View {
+        Text(verbatim: text).nfont(.caption).foregroundStyle(NT.text3)
+    }
+
+    @ViewBuilder private func whenCard(_ d: EventDetail) -> some View {
+        cardLabel("When")
+        VText(
+            CalendarText.when(
+                startMs: d.startMs, endMs: d.endMs, nowMs: nowMs(Date(), offset: offset),
+                allDay: listed?.allDay ?? false)
+        )
+        .nfont(.body).foregroundStyle(NT.text1).lineLimit(2)
+        if d.recurring {
+            Text(verbatim: CalendarText.repeatsNote).nfont(.caption).foregroundStyle(NT.text3).lineLimit(2)
+        }
+        if !d.calendar.isEmpty {
+            HStack(spacing: NSpace.xs) {
+                if let hex = d.color {
+                    Circle().fill(NT.color(hex)).frame(width: 7, height: 7).accessibilityHidden(true)
+                }
+                VText(d.calendar).nfont(.caption).foregroundStyle(NT.text2).lineLimit(1)
+            }
+            .padding(.top, NSpace.xxs)
+        }
+    }
+
+    @ViewBuilder private func whereCard(_ d: EventDetail) -> some View {
+        cardLabel("Where")
+        VText(d.location.isEmpty ? "\u{2013}" : d.location).nfont(.body).foregroundStyle(NT.text1).lineLimit(2)
+        if !d.url.isEmpty {
+            cardLabel("Link").padding(.top, NSpace.xxs)
+            HStack(spacing: NSpace.s) {
+                Text(verbatim: d.url).nfont(.caption).foregroundStyle(NT.text2)
+                    .lineLimit(1).truncationMode(.middle)
+                    .textSelection(.enabled)
+                TextPill(title: copied ? "Copied" : "Copy", height: 20) {
+                    model.app?.copyText(d.url)
+                    copied = true
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 2) { copied = false }
+                }
+                .help("Copy the link. LiteNotch does not open links from invitations.")
+            }
+        }
+    }
+
+    @ViewBuilder private func guestsCard(_ d: EventDetail) -> some View {
+        cardLabel(d.attendees.count + d.attendeesMore == 1 ? "Guest" : "Guests")
+        if d.attendees.isEmpty {
+            VText(d.organizer.isEmpty ? "Just you" : d.organizer).nfont(.body).foregroundStyle(NT.text1).lineLimit(1)
+        } else {
+            NotchScroll {
+                VStack(alignment: .leading, spacing: NSpace.xxs) {
+                    ForEach(Array(d.attendees.enumerated()), id: \.offset) { _, a in
+                        AttendeeLabel(attendee: a, organizer: d.organizer)
+                    }
+                    if d.attendeesMore > 0 {
+                        Text(verbatim: "and \(d.attendeesMore) more").nfont(.caption).foregroundStyle(NT.text3)
+                    }
+                }
+            }
+        }
+    }
+
+    private var page: some View {
         VStack(alignment: .leading, spacing: NSpace.s) {
             header
             if let error {
@@ -620,12 +754,6 @@ private struct EventPage: View {
                     hint: "It was deleted or moved, or it has ended.")
             }
         }
-        .onAppear(perform: request)
-        .onChange(of: key) { _, _ in
-            copied = false
-            error = nil
-            request()
-        }
     }
 
     private func request() {
@@ -640,7 +768,7 @@ private struct EventPage: View {
 
     private var header: some View {
         HStack(spacing: NSpace.s) {
-            BackButton(action: back)
+            if !floating { BackButton(action: back) }
             VText(detail?.title ?? listed?.title ?? "Event")
                 .nfont(.title).foregroundStyle(NT.text1).lineLimit(1)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -664,8 +792,8 @@ private struct EventPage: View {
                 }
             }
         }
-        .padding(.leading, -6)
-        .padding(.trailing, NSpace.xs)
+        .padding(.leading, floating ? 0 : -6)
+        .padding(.trailing, floating ? 0 : NSpace.xs)
     }
 
     private func delete(_ d: EventDetail) {

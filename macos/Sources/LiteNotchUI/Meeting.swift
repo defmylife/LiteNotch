@@ -92,9 +92,10 @@ struct MeetingPane: View {
     @ObservedObject var model: PanelState
 
     private var m: MeetingView { vm.meeting }
+    @Environment(\.floatingCards) private var floating
 
     var body: some View {
-        HStack(alignment: .top, spacing: NPanel.leadCardGap) {
+        HStack(alignment: .top, spacing: floating ? ModuleGrid.gap : NPanel.leadCardGap) {
             Group {
                 switch m.runState {
                 case .finished: MeetingSummaryCard(m: m, send: model.send)
@@ -103,13 +104,28 @@ struct MeetingPane: View {
                 }
             }
             .frame(width: NPanel.leadCardWidth)
-            if m.runState == .stopped || m.runState == .unknown {
-                AgendaEditor(meeting: m, model: model)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-                AgendaList(m: m)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            Group {
+                if m.runState == .stopped || m.runState == .unknown {
+                    AgendaEditor(meeting: m, model: model)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    AgendaList(m: m)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
             }
+            .modifier(SideCard())
+        }
+    }
+}
+
+/// Island: what sits beside a tab's lead card goes on a card of its own.
+struct SideCard: ViewModifier {
+    @Environment(\.floatingCards) private var floating
+    func body(content: Content) -> some View {
+        if floating {
+            content.floatingCard(padding: NSpace.l)
+        } else {
+            content
         }
     }
 }

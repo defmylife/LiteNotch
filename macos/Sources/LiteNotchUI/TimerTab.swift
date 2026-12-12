@@ -6,11 +6,13 @@ import SwiftUI
 struct TimerTab: View {
     let vm: ViewModel
     @ObservedObject var model: PanelState
+    @Environment(\.floatingCards) private var floating
 
     var body: some View {
-        VStack(spacing: NSpace.m) {
+        VStack(spacing: floating ? NSpace.l : NSpace.m) {
             TimerHeader(vm: vm, model: model)
             switch model.timerPane {
+            case .focus where floating: focusCards
             case .focus: focus
             case .meeting: MeetingPane(vm: vm, model: model)
             case .countdown: CountdownPane(t: vm.timer, model: model)
@@ -30,6 +32,28 @@ struct TimerTab: View {
             }
             .padding(.top, NSpace.s)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+
+    /// Island: the ring on the left half; the two counts and the schedule
+    /// each on a card of their own.
+    private var focusCards: some View {
+        HStack(spacing: ModuleGrid.gap) {
+            PomodoroCard(p: vm.pomodoro, send: model.send)
+                .frame(width: ModuleGrid.width(2))
+            VStack(spacing: ModuleGrid.gap) {
+                HStack(spacing: ModuleGrid.gap) {
+                    stat(
+                        "\(vm.pomodoro.completedToday)",
+                        vm.pomodoro.completedToday == 1 ? "focus session today" : "focus sessions today",
+                        tomato: true
+                    )
+                    .floatingCard(alignment: .bottomLeading)
+                    stat(Format.duration(secs: vm.pomodoro.focusSecsToday), "focused today")
+                        .floatingCard(alignment: .bottomLeading)
+                }
+                schedule.floatingCard(alignment: .leading)
+            }
         }
     }
 
@@ -53,6 +77,7 @@ struct TimerTab: View {
                     .foregroundStyle(NT.text1).lineLimit(1)
             }
             Text(verbatim: caption).nfont(.caption).foregroundStyle(NT.text2).lineLimit(1)
+                .minimumScaleFactor(0.8)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
@@ -205,8 +230,10 @@ struct CountdownPane: View {
     private var send: (ShellCommand) -> Void { model.send }
     private var editable: Bool { !t.isActive }
 
+    @Environment(\.floatingCards) private var floating
+
     var body: some View {
-        HStack(alignment: .top, spacing: NPanel.leadCardGap) {
+        HStack(alignment: .top, spacing: floating ? ModuleGrid.gap : NPanel.leadCardGap) {
             clock.frame(width: NPanel.leadCardWidth)
             VStack(alignment: .leading, spacing: NSpace.l) {
                 if editable {
@@ -225,8 +252,9 @@ struct CountdownPane: View {
                 }
                 Spacer(minLength: 0)
             }
-            .padding(.top, NSpace.s)
+            .padding(.top, floating ? 0 : NSpace.s)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .modifier(SideCard())
         }
     }
 

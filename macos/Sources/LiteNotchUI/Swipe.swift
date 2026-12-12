@@ -111,12 +111,15 @@ extension PanelState {
         switch step.axis {
         case .horizontal:
             if tab == .calendar, let start, calendarStripFrame.contains(start) { return }
+            // Island: a swipe right on a detail page goes back to its parent.
+            if layout.island, !step.forward, detailBack() { return }
             let tabs = swipeTabs
             guard let i = tabs.firstIndex(of: tab) else { return }
             let j = (i + (step.forward ? 1 : -1) + tabs.count) % tabs.count
             selectTab(tabs[j])
         case .vertical:
-            guard tab == .home, let vm = view, let start, homeCardFrame.contains(start) else { return }
+            // Island: the whole page swipes; Attached: only over the big card.
+            guard tab == .home, let vm = view, let start, layout.island || homeCardFrame.contains(start) else { return }
             let pages = HomeCardPick.pages(vm)
             let current = HomeCardPick.card(vm, nowMs: nowMs(Date(), offset: 0), held: homeCardHeld)
             guard let i = pages.firstIndex(of: current) else { return }
@@ -124,6 +127,22 @@ extension PanelState {
             guard pages.indices.contains(j) else { return }
             showHomeCard(pages[j], from: current)
         }
+    }
+
+    /// Leaves a detail page (the wellness numbers, a calendar event) for
+    /// its parent. False when none is open.
+    @discardableResult
+    public func detailBack() -> Bool {
+        if tab == .home && wellnessAnalytics {
+            wellnessAnalytics = false
+            return true
+        }
+        if tab == .calendar, case .event = calendarPage {
+            calendarPage = .list
+            app?.calendarEditor?.close()
+            return true
+        }
+        return false
     }
 
     /// Keeps Home's big card on `card` until the panel closes: a swipe, a
@@ -220,6 +239,38 @@ struct CardPageDots: View {
         case .media: return "Now playing"
         case .reflect: return "Check-in"
         case .week: return "Your week"
+        }
+    }
+}
+
+/// Island: where Home is among its pages, outside the cards at the
+/// panel's right edge: the shown page a capsule 18 pt tall, the others
+/// 6 pt dots. A click shows that page.
+struct PageMarker: View {
+    let pages: [HomeCardShown]
+    let shown: HomeCardShown
+    let select: (HomeCardShown) -> Void
+
+    var body: some View {
+        if pages.count > 1 {
+            VStack(spacing: NSpace.s) {
+                ForEach(pages, id: \.self) { page in
+                    let on = page == shown
+                    Button {
+                        select(page)
+                    } label: {
+                        Capsule()
+                            .fill(on ? NT.text1 : NT.text3)
+                            .frame(width: 6, height: on ? 18 : 6)
+                            .frame(width: 12)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(CardPageDots.name(page))
+                    .accessibilityAddTraits(on ? .isSelected : [])
+                }
+            }
+            .animation(NMotion.base, value: shown)
         }
     }
 }

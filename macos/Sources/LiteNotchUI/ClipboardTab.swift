@@ -9,6 +9,8 @@ struct ClipboardTab: View {
     var afterCopy: (() -> Void)? = nil
 
     @Environment(\.isSnapshot) private var snapshot
+    /// Island: each clip is a slim card of its own.
+    @Environment(\.floatingCards) private var floating
     @Environment(\.clockOffsetMs) private var offset
     @State private var query = ""
     @State private var queryWork: DispatchWorkItem?
@@ -50,17 +52,31 @@ struct ClipboardTab: View {
             if items.isEmpty {
                 empty
             } else {
-                NotchScroll {
-                    let now = nowMs(Date(), offset: offset)
-                    ForEach(Array(items.enumerated()), id: \.element.id) { idx, item in
-                        row(item, now: now)
-                        if idx < items.count - 1 { Hairline().padding(.horizontal, NSpace.s) }
+                if floating {
+                    NotchScroll {
+                        let now = nowMs(Date(), offset: offset)
+                        VStack(spacing: NSpace.m) {
+                            ForEach(items, id: \.id) { item in
+                                row(item, now: now)
+                                    .padding(.horizontal, NSpace.l)
+                                    .padding(.vertical, NSpace.xs)
+                                    .module(radius: ModuleGrid.rowRadius)
+                            }
+                        }
                     }
-                    .padding(.horizontal, NSpace.s)
+                } else {
+                    NotchScroll {
+                        let now = nowMs(Date(), offset: offset)
+                        ForEach(Array(items.enumerated()), id: \.element.id) { idx, item in
+                            row(item, now: now)
+                            if idx < items.count - 1 { Hairline().padding(.horizontal, NSpace.s) }
+                        }
+                        .padding(.horizontal, NSpace.s)
+                    }
+                    // Rows reach 6 pt past the column so their hover fill has
+                    // room while the text stays aligned with the search field.
+                    .padding(.horizontal, -6)
                 }
-                // Rows reach 6 pt past the column so their hover fill has
-                // room while the text stays aligned with the search field.
-                .padding(.horizontal, -6)
             }
         }
         .onAppear {
@@ -108,7 +124,7 @@ struct ClipboardTab: View {
         }
         .padding(.horizontal, NSpace.m)
         .frame(height: 30)
-        .background(NT.fill, in: RoundedRectangle(cornerRadius: NT.radiusControl, style: .continuous))
+        .modifier(SearchSurface())
     }
 
     /// Colours picked from the screen; a click copies one again.
@@ -311,5 +327,18 @@ public enum ClipActions: Equatable {
         if item.kind == .text { out.append(.copyPlain) }
         if hasPreview { out.append(.preview) }
         return out
+    }
+}
+
+/// The search field: a floating pill in the Island style, the plain fill
+/// otherwise (and in the ⇧⌘V window).
+private struct SearchSurface: ViewModifier {
+    @Environment(\.floatingCards) private var floating
+    func body(content: Content) -> some View {
+        if floating {
+            content.controlSurface(Capsule())
+        } else {
+            content.background(NT.fill, in: RoundedRectangle(cornerRadius: NT.radiusControl, style: .continuous))
+        }
     }
 }

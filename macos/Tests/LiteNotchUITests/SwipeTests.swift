@@ -55,7 +55,7 @@ final class CardSwipeTests: XCTestCase {
     /// The panel holds its app weakly.
     private var models: [AppModel] = []
 
-    private func panel(day: Bool = true, body: Bool = true, calendar: Bool = false) throws -> PanelState {
+    private func panel(day: Bool = true, body: Bool = true, calendar: Bool = false, island: Bool = false) throws -> PanelState {
         let url = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("Fixtures/body.json")
@@ -64,6 +64,7 @@ final class CardSwipeTests: XCTestCase {
         v.day = day ? DayView(startMs: 0, endMs: 1, line: "") : nil
         if !body { v.body = nil }
         v.settings.calendar.enabled = calendar
+        if island { v.settings.appearance.notchStyle = .island }
         let model = AppModel(bridge: MockBridge())
         models.append(model)
         model.apply(v)
@@ -125,6 +126,34 @@ final class CardSwipeTests: XCTestCase {
     func testAHeldCardWithNothingToShowGivesWay() throws {
         let vm = try XCTUnwrap(try panel(body: false).view)
         XCTAssertEqual(HomeCardPick.card(vm, nowMs: 0, held: .body), .day)
+    }
+
+    func testIslandSwipesTheWholeHomePage() throws {
+        let p = try panel(island: true)
+        p.homeCardHeld = .day
+        p.swiped(down, from: CGPoint(x: 400, y: 80))
+        XCTAssertEqual(p.homeCardHeld, .body, "beside the big card counts in the Island style")
+    }
+
+    func testIslandSwipeRightLeavesADetailPage() throws {
+        let p = try panel(island: true)
+        let back = SwipeTracker.Step(axis: .horizontal, forward: false)
+        p.wellnessAnalytics = true
+        p.swiped(back, from: onCard)
+        XCTAssertFalse(p.wellnessAnalytics)
+        XCTAssertEqual(p.tab, .home, "back to Home, not a tab to the left")
+        p.selectTab(.calendar)
+        p.calendarPage = .event("k")
+        XCTAssertTrue(p.detailBack())
+        XCTAssertEqual(p.calendarPage, .list)
+        XCTAssertFalse(p.detailBack(), "nothing to leave on the list")
+    }
+
+    func testAttachedSwipeRightStillTurnsTheTab() throws {
+        let p = try panel()
+        p.wellnessAnalytics = true
+        p.swiped(SwipeTracker.Step(axis: .horizontal, forward: false), from: onCard)
+        XCTAssertEqual(p.tab, .settings)
     }
 
     func testLeftAndRightMoveOneTabInTheBarsOrder() throws {

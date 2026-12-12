@@ -11,12 +11,6 @@ struct HomeTab: View {
 
     private var icons: DayIcons { vm.settings.day.icons }
 
-    /// The dashboard lays out its own floating cards; the welcome and the
-    /// wellness numbers sit on one card like any other tab.
-    static func floatsOwnCards(_ vm: ViewModel, _ model: PanelState) -> Bool {
-        !model.welcome && !(model.wellnessAnalytics && vm.wellness != nil)
-    }
-
     var body: some View {
         if model.welcome {
             WelcomeCard { model.app?.dismissWelcome() }
@@ -29,7 +23,32 @@ struct HomeTab: View {
 
     private var dashboard: some View {
         HomeCardTimeline(vm: vm, held: model.homeCardHeld) { shown in
-            let wide = WellnessLayout.wideCard(shown, vm)
+            if floating {
+                // Island: the whole page swipes up and down; its marker
+                // sits outside the cards at the panel's right edge, and the
+                // day's intention is a strip under the grid.
+                VStack(spacing: ModuleGrid.gap) {
+                    grid(shown)
+                    if shown == .day, vm.day != nil, let t = vm.wellness?.today,
+                        t.intention != nil || t.moodAm != nil
+                    {
+                        IntentionStrip(today: t)
+                    }
+                }
+                .overlay(alignment: .trailing) {
+                    PageMarker(pages: HomeCardPick.pages(vm), shown: shown) { model.showHomeCard($0, from: shown) }
+                        .offset(x: NSpace.xl)
+                }
+            } else {
+                grid(shown)
+            }
+        }
+    }
+
+    private func grid(_ shown: HomeCardShown) -> some View {
+        Group {
+            // Island: the 50:50 grid on wellness pages too.
+            let wide = WellnessLayout.wideCard(shown, vm).map { floating ? ModuleGrid.width(2) : $0 }
             HStack(alignment: .top, spacing: floating ? ModuleGrid.gap : NPanel.leadCardGap) {
                 ZStack {
                     bigCard(shown)
@@ -40,9 +59,10 @@ struct HomeTab: View {
                 // mockup's width.
                 .frame(width: wide ?? (floating ? ModuleGrid.width(2) : NPanel.leadCardWidth))
                 .clipped()
-                // Outside the sliding card, so the dots stay put.
+                // Outside the sliding card, so the dots stay put (Island:
+                // the page marker at the panel's edge instead).
                 .modifier(
-                    AutoHidingDots(pages: HomeCardPick.pages(vm), shown: shown) {
+                    AutoHidingDots(pages: floating ? [] : HomeCardPick.pages(vm), shown: shown) {
                         model.showHomeCard($0, from: shown)
                     }
                 )
@@ -62,6 +82,8 @@ struct HomeTab: View {
         let now = nowMs(Date(), offset: offset)
         VStack(spacing: floating ? ModuleGrid.gap : NSpace.l) {
             switch shown {
+            case .reflect where w.today.bookend == .evening && floating:
+                PlainlyCards(wellness: w, nowMs: now)
             case .reflect where w.today.bookend == .evening:
                 PlainlyCard(wellness: w, nowMs: now)
             case .reflect:

@@ -32,24 +32,33 @@ struct EveningReviewCard: View {
                 Text(verbatim: questionText).nfont(.body).foregroundStyle(NT.text1)
                     .lineLimit(1).minimumScaleFactor(0.85)
                 field
-                HStack(spacing: NSpace.m) {
-                    TextPill(
-                        title: "Save to diary", tint: NT.onAccent, background: NT.accent, height: NControl.regular,
-                        weight: .semibold
-                    ) {
-                        save()
-                    }
-                    Button {
-                        send(.wellnessSkip(slot: .pm))
-                    } label: {
-                        Text(verbatim: "Skip tonight").nfont(.body).foregroundStyle(NT.text2)
-                    }
-                    .buttonStyle(.plain)
-                    Spacer(minLength: 0)
-                    CopyForNotionButton(send: send)
+                // The full words where they fit; Island's half card is
+                // narrower, so "Copy for Notion" says "Copy" there.
+                ViewThatFits(in: .horizontal) {
+                    buttons(short: false)
+                    buttons(short: true)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        }
+    }
+
+    private func buttons(short: Bool) -> some View {
+        HStack(spacing: short ? NSpace.s : NSpace.m) {
+            TextPill(
+                title: "Save to diary", tint: NT.onAccent, background: NT.accent, height: NControl.regular,
+                weight: .semibold
+            ) {
+                save()
+            }
+            Button {
+                send(.wellnessSkip(slot: .pm))
+            } label: {
+                Text(verbatim: "Skip tonight").nfont(.body).foregroundStyle(NT.text2).fixedSize()
+            }
+            .buttonStyle(.plain)
+            Spacer(minLength: 0)
+            CopyForNotionButton(send: send, short: short)
         }
     }
 
@@ -97,7 +106,7 @@ struct EveningReviewCard: View {
             }
         }
         .padding(.horizontal, NSpace.m).padding(.vertical, NSpace.s)
-        .background(NT.fillHi, in: RoundedRectangle(cornerRadius: NT.radiusControl, style: .continuous))
+        .controlSurface(RoundedRectangle(cornerRadius: NT.radiusControl, style: .continuous), fill: NT.fillHi)
     }
 
     private func save() {

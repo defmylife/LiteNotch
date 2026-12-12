@@ -52,68 +52,120 @@ struct ApprovalView: View {
     var keyboard: (Bool) -> Void = { _ in }
 
     @Environment(\.isSnapshot) private var snapshot
-    /// Island: the question, the command and each answer are cards of
-    /// their own; the command no longer sits in a box inside a box.
-    @Environment(\.floatingCards) private var floating
     @State private var armed = false
     static let armDelay: TimeInterval = 0.6
 
     var body: some View {
-        let p = ApprovalPresentation(request)
-        VStack(alignment: .leading, spacing: floating ? ModuleGrid.gap : NSpace.m) {
-            HStack(alignment: .firstTextBaseline, spacing: NSpace.m) {
-                VText(ApprovalPresentation.headline(request))
-                    .nfont(.title).foregroundStyle(NT.text1)
-                    .lineLimit(1).truncationMode(.middle)
-                Spacer(minLength: 8)
-                EverySecond { now in
-                    let left = Format.secondsLeft(until: request.expiresMs, nowMs: now)
-                    // Not "Expires": nothing is refused, the terminal asks instead.
-                    Text(verbatim: "Back to \(place) in \(Format.countdown(seconds: left))")
-                        .nfont(.bodyMedium).monospacedDigit()
-                        .foregroundStyle(left <= 15 ? NT.warning : NT.text2)
-                        .fixedSize()
-                        .help("If you don\u{2019}t answer here, \(agent) asks in \(place == "terminal" ? "its terminal" : place) instead")
-                        .accessibilityLabel(Text(verbatim: "Back to \(place) in \(left) seconds"))
-                }
-            }
-            .modifier(FloatingStrip(on: floating))
-
-            if p.isQuestion {
-                QuestionForm(request: request, armed: armed, send: send, keyboard: keyboard)
-            } else {
-                NotchScroll {
-                    VText(p.detail)
-                        .font(.system(size: NType.body.size, design: .monospaced))
-                        .foregroundStyle(NT.text1)
-                        .textSelection(.enabled)
-                        .frame(maxWidth: .infinity, alignment: .topLeading)
-                        .padding(NSpace.m)
-                }
-                .frame(maxWidth: .infinity, minHeight: 36, maxHeight: .infinity)
-                .modifier(CommandSurface(floating: floating))
-
-                if p.showTruncatedNotice {
-                    HStack(spacing: NSpace.s) {
-                        Image(systemName: "exclamationmark.triangle.fill").glyph(NGlyph.small, .regular)
-                        Text(verbatim: ApprovalPresentation.truncatedNotice).nfont(.bodyMedium)
-                            .lineLimit(2).fixedSize(horizontal: false, vertical: true)
-                    }
-                    .foregroundStyle(NT.warning)
-                }
-
-                HStack(spacing: floating ? ModuleGrid.gap : NSpace.m) {
-                    ForEach(p.offeredDecisions, id: \.self) { d in
-                        decisionButton(d)
-                    }
-                }
-            }
+        IslandOr {
+            island
+        } attached: {
+            attached
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .task(id: request.id) {
             armed = false
             try? await Task.sleep(nanoseconds: UInt64(Self.armDelay * 1_000_000_000))
             armed = true
+        }
+    }
+
+    private var attached: some View {
+        let p = ApprovalPresentation(request)
+        return VStack(alignment: .leading, spacing: NSpace.m) {
+            HStack(alignment: .firstTextBaseline, spacing: NSpace.m) {
+                VText(ApprovalPresentation.headline(request))
+                    .nfont(.title).foregroundStyle(NT.text1)
+                    .lineLimit(1).truncationMode(.middle)
+                Spacer(minLength: 8)
+                countdown(.bodyMedium)
+            }
+
+            if p.isQuestion {
+                QuestionForm(request: request, armed: armed, send: send, keyboard: keyboard)
+            } else {
+                detail(p)
+                buttons(p, spacing: NSpace.m)
+            }
+        }
+    }
+
+    /// Island (D2): the request is one card (who asks, the countdown, the
+    /// command in an outline); the answers stay big buttons under it.
+    private var island: some View {
+        let p = ApprovalPresentation(request)
+        return VStack(alignment: .leading, spacing: ModuleGrid.gap) {
+            if p.isQuestion {
+                QuestionForm(request: request, armed: armed, send: send, keyboard: keyboard, heading: AnyView(heading))
+            } else {
+                VStack(alignment: .leading, spacing: NSpace.m) {
+                    heading
+                    detail(p)
+                }
+                .floatingCard(padding: NSpace.l)
+                buttons(p, spacing: ModuleGrid.gap)
+            }
+        }
+    }
+
+    /// Island: "Approval needed" with the dot and the countdown, then the
+    /// headline.
+    private var heading: some View {
+        VStack(alignment: .leading, spacing: NSpace.xs) {
+            HStack(spacing: NSpace.s) {
+                Circle().fill(NT.accent).frame(width: 8, height: 8)
+                Text(verbatim: "Approval needed").nfont(.captionStrong).foregroundStyle(NT.text1)
+                Spacer(minLength: 8)
+                countdown(.caption)
+            }
+            VText(ApprovalPresentation.headline(request))
+                .nfont(.title).foregroundStyle(NT.text1)
+                .lineLimit(1).truncationMode(.middle)
+        }
+    }
+
+    private func countdown(_ font: NType) -> some View {
+        EverySecond { now in
+            let left = Format.secondsLeft(until: request.expiresMs, nowMs: now)
+            // Not "Expires": nothing is refused, the terminal asks instead.
+            Text(verbatim: "Back to \(place) in \(Format.countdown(seconds: left))")
+                .nfont(font).monospacedDigit()
+                .foregroundStyle(left <= 15 ? NT.warning : NT.text2)
+                .fixedSize()
+                .help("If you don\u{2019}t answer here, \(agent) asks in \(place == "terminal" ? "its terminal" : place) instead")
+                .accessibilityLabel(Text(verbatim: "Back to \(place) in \(left) seconds"))
+        }
+    }
+
+    @ViewBuilder
+    private func detail(_ p: ApprovalPresentation) -> some View {
+        NotchScroll {
+            VText(p.detail)
+                .font(.system(size: NType.body.size, design: .monospaced))
+                .foregroundStyle(NT.text1)
+                .textSelection(.enabled)
+                .frame(maxWidth: .infinity, alignment: .topLeading)
+                .padding(NSpace.m)
+        }
+        .frame(maxWidth: .infinity, minHeight: 36, maxHeight: .infinity)
+        // Attached: a filled box. Island: an outline on the card.
+        .controlSurface(RoundedRectangle(cornerRadius: NT.radiusContainer, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: NT.radiusContainer, style: .continuous))
+
+        if p.showTruncatedNotice {
+            HStack(spacing: NSpace.s) {
+                Image(systemName: "exclamationmark.triangle.fill").glyph(NGlyph.small, .regular)
+                Text(verbatim: ApprovalPresentation.truncatedNotice).nfont(.bodyMedium)
+                    .lineLimit(2).fixedSize(horizontal: false, vertical: true)
+            }
+            .foregroundStyle(NT.warning)
+        }
+    }
+
+    private func buttons(_ p: ApprovalPresentation, spacing: CGFloat) -> some View {
+        HStack(spacing: spacing) {
+            ForEach(p.offeredDecisions, id: \.self) { d in
+                decisionButton(d)
+            }
         }
     }
 
@@ -128,8 +180,7 @@ struct ApprovalView: View {
                 .nfont(.emphasis)
                 .foregroundStyle(foreground(d))
                 .frame(maxWidth: .infinity)
-                .frame(height: floating ? NControl.decision + NSpace.l : NControl.decision)
-                .modifier(DecisionSurface(fill: background(d), card: floating && d != .allow))
+                .modifier(DecisionSurface(fill: background(d), card: d != .allow))
                 .opacity(enabled ? 1 : NT.disabledOpacity)
                 .contentShape(Rectangle())
                 .controlHover(RoundedRectangle(cornerRadius: NT.radiusControl, style: .continuous))
@@ -174,49 +225,22 @@ struct ApprovalView: View {
     }
 }
 
-/// Island: the headline strip on a card of its own.
-private struct FloatingStrip: ViewModifier {
-    let on: Bool
-    func body(content: Content) -> some View {
-        if on {
-            content.padding(.horizontal, NSpace.xl).padding(.vertical, NSpace.l)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .module(radius: ModuleGrid.rowRadius)
-        } else {
-            content
-        }
-    }
-}
-
-/// The command: a plain filled box, or (Island) a card of its own with the
-/// text straight on it.
-private struct CommandSurface: ViewModifier {
-    let floating: Bool
-    func body(content: Content) -> some View {
-        if floating {
-            content.padding(NSpace.xs)
-                .clipShape(RoundedRectangle(cornerRadius: ModuleGrid.radius, style: .continuous))
-                .module()
-        } else {
-            content
-                .background(NT.fill, in: RoundedRectangle(cornerRadius: NT.radiusContainer, style: .continuous))
-                .clipShape(RoundedRectangle(cornerRadius: NT.radiusContainer, style: .continuous))
-        }
-    }
-}
-
-/// An answer: its colour, or (Island, Deny and Pass) a card of its own.
-private struct DecisionSurface: ViewModifier {
+/// An answer button's height and surface. Attached: its colour. Island:
+/// taller, and (Deny, Pass, Back) a card of its own; Allow keeps its colour.
+struct DecisionSurface: ViewModifier {
     let fill: Color
     let card: Bool
-    @Environment(\.floatingCards) private var floating
     func body(content: Content) -> some View {
-        if card {
-            content.module(radius: ModuleGrid.rowRadius)
-        } else if floating {
-            content.background(fill, in: RoundedRectangle(cornerRadius: ModuleGrid.rowRadius, style: .continuous))
-        } else {
-            content.background(fill, in: RoundedRectangle(cornerRadius: NT.radiusControl, style: .continuous))
+        IslandOr {
+            if card {
+                content.frame(height: NControl.decision + NSpace.l).module(radius: ModuleGrid.rowRadius)
+            } else {
+                content.frame(height: NControl.decision + NSpace.l)
+                    .background(fill, in: RoundedRectangle(cornerRadius: ModuleGrid.rowRadius, style: .continuous))
+            }
+        } attached: {
+            content.frame(height: NControl.decision)
+                .background(fill, in: RoundedRectangle(cornerRadius: NT.radiusControl, style: .continuous))
         }
     }
 }

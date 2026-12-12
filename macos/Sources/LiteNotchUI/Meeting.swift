@@ -92,40 +92,56 @@ struct MeetingPane: View {
     @ObservedObject var model: PanelState
 
     private var m: MeetingView { vm.meeting }
-    @Environment(\.floatingCards) private var floating
+    private var stopped: Bool { m.runState == .stopped || m.runState == .unknown }
 
     var body: some View {
-        HStack(alignment: .top, spacing: floating ? ModuleGrid.gap : NPanel.leadCardGap) {
-            Group {
-                switch m.runState {
-                case .finished: MeetingSummaryCard(m: m, send: model.send)
-                case .running, .paused: MeetingRunCard(m: m, send: model.send)
-                case .stopped, .unknown: MeetingStartCard(m: m, send: model.send)
+        IslandOr {
+            // Island (D2): the presets in one pill at the top (bare chips
+            // ran over the window behind), then the lead card and the
+            // agenda card.
+            VStack(alignment: .leading, spacing: ModuleGrid.gap) {
+                if stopped {
+                    HStack(spacing: NSpace.xs) {
+                        Text(verbatim: "Preset").nfont(.caption).foregroundStyle(NT.text3)
+                            .padding(.horizontal, NSpace.s)
+                        MeetingPresets(m: m, send: model.send, inPill: true)
+                    }
+                    .padding(NSpace.xxs)
+                    .modulePill()
                 }
-            }
-            .frame(width: NPanel.leadCardWidth)
-            Group {
-                if m.runState == .stopped || m.runState == .unknown {
-                    AgendaEditor(meeting: m, model: model)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                } else {
-                    AgendaList(m: m)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                HStack(spacing: ModuleGrid.gap) {
+                    lead.frame(width: NPanel.leadCardWidth)
+                    agenda
+                        .frame(minHeight: 0, maxHeight: .infinity, alignment: .top).clipped()
+                        .floatingCard(padding: NSpace.l)
                 }
+                .frame(maxHeight: .infinity)
             }
-            .modifier(SideCard())
+            // The tab's height, so the agenda scrolls under the presets.
+            .frame(height: ModuleGrid.contentHeight, alignment: .top)
+        } attached: {
+            HStack(alignment: .top, spacing: NPanel.leadCardGap) {
+                lead.frame(width: NPanel.leadCardWidth)
+                agenda
+            }
         }
     }
-}
 
-/// Island: what sits beside a tab's lead card goes on a card of its own.
-struct SideCard: ViewModifier {
-    @Environment(\.floatingCards) private var floating
-    func body(content: Content) -> some View {
-        if floating {
-            content.floatingCard(padding: NSpace.l)
+    @ViewBuilder private var lead: some View {
+        switch m.runState {
+        case .finished: MeetingSummaryCard(m: m, send: model.send)
+        case .running, .paused: MeetingRunCard(m: m, send: model.send)
+        case .stopped, .unknown: MeetingStartCard(m: m, send: model.send)
+        }
+    }
+
+    @ViewBuilder private var agenda: some View {
+        if stopped {
+            AgendaEditor(meeting: m, model: model)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
-            content
+            AgendaList(m: m)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
 }
@@ -134,6 +150,8 @@ struct SideCard: ViewModifier {
 struct MeetingPresets: View {
     let m: MeetingView
     let send: (ShellCommand) -> Void
+    /// Island: the chips sit in one pill, so only the chosen one is filled.
+    var inPill = false
 
     /// Short names so all presets fit beside the mode switch.
     static func shortTitle(_ p: MeetingPreset) -> String {
@@ -157,7 +175,7 @@ struct MeetingPresets: View {
                         .foregroundStyle(on ? NT.text1 : NT.text2)
                         .lineLimit(1).fixedSize()
                         .padding(.horizontal, NSpace.m).frame(height: NControl.small)
-                        .background(on ? NT.fillHi : NT.fill, in: Capsule())
+                        .background(on ? NT.fillHi : (inPill ? Color.clear : NT.fill), in: Capsule())
                         .contentShape(Capsule())
                         .controlHover(Capsule())
                 }
@@ -415,17 +433,36 @@ struct AgendaEditor: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: NSpace.s) {
-            HStack {
-                SectionLabel(text: "Agenda")
-                Spacer(minLength: 4)
-                Text(verbatim: "\(lines.reduce(0) { $0 + $1.minutes }) min")
-                    .nfont(.caption).monospacedDigit().foregroundStyle(NT.text3)
+            IslandOr {
+                // Island: the card's eyebrow, the total on its right.
+                HStack {
+                    CardLabel("Agenda", strong: true)
+                    Spacer(minLength: 4)
+                    CardLabel("\(lines.reduce(0) { $0 + $1.minutes }) min", strong: true).monospacedDigit()
+                }
+            } attached: {
+                HStack {
+                    SectionLabel(text: "Agenda")
+                    Spacer(minLength: 4)
+                    Text(verbatim: "\(lines.reduce(0) { $0 + $1.minutes }) min")
+                        .nfont(.caption).monospacedDigit().foregroundStyle(NT.text3)
+                }
+                .padding(.horizontal, NSpace.xs)
             }
-            .padding(.horizontal, NSpace.xs)
             NotchScroll {
                 VStack(spacing: NSpace.xs) {
                     ForEach($lines) { $line in
                         row($line)
+                            .overlay(alignment: .top) {
+                                // Island: hairlines between rows, no boxes.
+                                if line.id != lines.first?.id {
+                                    IslandOr {
+                                        Hairline().offset(y: -NSpace.xs / 2 - 0.5)
+                                    } attached: {
+                                        EmptyView()
+                                    }
+                                }
+                            }
                     }
                     if lines.count < MeetingMath.maxItems {
                         Button(action: add) {
@@ -483,11 +520,17 @@ struct AgendaEditor: View {
             }
             .padding(.horizontal, NSpace.s)
             .frame(height: NControl.regular)
-            .background(NT.fill, in: RoundedRectangle(cornerRadius: NT.radiusControl, style: .continuous))
+            .modifier(NameBox())
             MiniStepper(value: line.minutes, range: MeetingMath.minutes, label: "Minutes")
             Text(verbatim: "min").nfont(.caption).foregroundStyle(NT.text3)
-            IconButton(symbol: "minus.circle", label: "Remove item", size: NGlyph.small, tint: NT.text3) {
-                lines.removeAll { $0.id == id }
+            IslandOr {
+                IconButton(symbol: "xmark", label: "Remove item", size: NGlyph.tiny, tint: NT.text3) {
+                    lines.removeAll { $0.id == id }
+                }
+            } attached: {
+                IconButton(symbol: "minus.circle", label: "Remove item", size: NGlyph.small, tint: NT.text3) {
+                    lines.removeAll { $0.id == id }
+                }
             }
             // 28 pt to click, without making the row taller.
             .padding(.vertical, -2)
@@ -516,6 +559,18 @@ struct AgendaEditor: View {
         }
         pending = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.4, execute: work)
+    }
+}
+
+/// An agenda item's name: a filled box in Attached; bare on the card in
+/// Island, where hairlines part the rows.
+private struct NameBox: ViewModifier {
+    func body(content: Content) -> some View {
+        IslandOr {
+            content
+        } attached: {
+            content.background(NT.fill, in: RoundedRectangle(cornerRadius: NT.radiusControl, style: .continuous))
+        }
     }
 }
 

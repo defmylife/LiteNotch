@@ -6,16 +6,23 @@ import SwiftUI
 struct TimerTab: View {
     let vm: ViewModel
     @ObservedObject var model: PanelState
-    @Environment(\.floatingCards) private var floating
 
     var body: some View {
-        VStack(spacing: floating ? NSpace.l : NSpace.m) {
-            TimerHeader(vm: vm, model: model)
+        IslandOr {
+            // Island (D2): the mode switch sits in the tab bar.
             switch model.timerPane {
-            case .focus where floating: focusCards
-            case .focus: focus
+            case .focus: focusCards
             case .meeting: MeetingPane(vm: vm, model: model)
             case .countdown: CountdownPane(t: vm.timer, model: model)
+            }
+        } attached: {
+            VStack(spacing: NSpace.m) {
+                TimerHeader(vm: vm, model: model)
+                switch model.timerPane {
+                case .focus: focus
+                case .meeting: MeetingPane(vm: vm, model: model)
+                case .countdown: CountdownPane(t: vm.timer, model: model)
+                }
             }
         }
     }
@@ -35,23 +42,25 @@ struct TimerTab: View {
         }
     }
 
-    /// Island: the ring on the left half; the two counts and the schedule
-    /// each on a card of their own.
+    /// Island: three cards. The ring and its controls on the left half;
+    /// today's two counts on one card ("Today" heads it, so the captions
+    /// drop the word), and the schedule with Edit.
     private var focusCards: some View {
         HStack(spacing: ModuleGrid.gap) {
             PomodoroCard(p: vm.pomodoro, send: model.send)
                 .frame(width: ModuleGrid.width(2))
             VStack(spacing: ModuleGrid.gap) {
-                HStack(spacing: ModuleGrid.gap) {
-                    stat(
-                        "\(vm.pomodoro.completedToday)",
-                        vm.pomodoro.completedToday == 1 ? "focus session today" : "focus sessions today",
-                        tomato: true
-                    )
-                    .floatingCard(alignment: .bottomLeading)
-                    stat(Format.duration(secs: vm.pomodoro.focusSecsToday), "focused today")
-                        .floatingCard(alignment: .bottomLeading)
+                VStack(alignment: .leading, spacing: NSpace.s) {
+                    CardLabel("Today")
+                    HStack(alignment: .top, spacing: NSpace.l) {
+                        stat(
+                            "\(vm.pomodoro.completedToday)",
+                            vm.pomodoro.completedToday == 1 ? "focus session" : "focus sessions",
+                            tomato: true)
+                        stat(Format.duration(secs: vm.pomodoro.focusSecsToday), "focused")
+                    }
                 }
+                .floatingCard()
                 schedule.floatingCard(alignment: .leading)
             }
         }
@@ -230,31 +239,41 @@ struct CountdownPane: View {
     private var send: (ShellCommand) -> Void { model.send }
     private var editable: Bool { !t.isActive }
 
-    @Environment(\.floatingCards) private var floating
-
     var body: some View {
-        HStack(alignment: .top, spacing: floating ? ModuleGrid.gap : NPanel.leadCardGap) {
-            clock.frame(width: NPanel.leadCardWidth)
-            VStack(alignment: .leading, spacing: NSpace.l) {
-                if editable {
-                    presets
-                    Hairline()
-                    length
-                } else {
-                    // Lengths only change while stopped, so they are not
-                    // shown at all rather than shown disabled.
-                    VStack(alignment: .leading, spacing: NSpace.xxs) {
-                        Text(verbatim: "Set for \(Format.timerPreset(t.durationSecs))")
-                            .nfont(.title).foregroundStyle(NT.text1)
-                        Text(verbatim: "Reset the timer to change its length.")
-                            .nfont(.caption).foregroundStyle(NT.text3)
-                    }
-                }
-                Spacer(minLength: 0)
+        IslandOr {
+            // Island: the ring and its controls on the left half, the
+            // lengths on a card beside it.
+            HStack(spacing: ModuleGrid.gap) {
+                clock.frame(width: ModuleGrid.width(2))
+                side.floatingCard(padding: NSpace.l)
             }
-            .padding(.top, floating ? 0 : NSpace.s)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .modifier(SideCard())
+        } attached: {
+            HStack(alignment: .top, spacing: NPanel.leadCardGap) {
+                clock.frame(width: NPanel.leadCardWidth)
+                side
+                    .padding(.top, NSpace.s)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+    }
+
+    private var side: some View {
+        VStack(alignment: .leading, spacing: NSpace.l) {
+            if editable {
+                presets
+                Hairline()
+                length
+            } else {
+                // Lengths only change while stopped, so they are not
+                // shown at all rather than shown disabled.
+                VStack(alignment: .leading, spacing: NSpace.xxs) {
+                    Text(verbatim: "Set for \(Format.timerPreset(t.durationSecs))")
+                        .nfont(.title).foregroundStyle(NT.text1)
+                    Text(verbatim: "Reset the timer to change its length.")
+                        .nfont(.caption).foregroundStyle(NT.text3)
+                }
+            }
+            Spacer(minLength: 0)
         }
     }
 

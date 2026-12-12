@@ -4,15 +4,16 @@ import SwiftUI
 struct MusicTab: View {
     let vm: ViewModel
     @ObservedObject var model: PanelState
-    @Environment(\.floatingCards) private var floating
 
     var body: some View {
-        if floating {
+        IslandOr {
             cards(vm.media)
-        } else if let m = vm.media {
-            playing(m)
-        } else {
-            empty
+        } attached: {
+            if let m = vm.media {
+                playing(m)
+            } else {
+                empty
+            }
         }
     }
 

@@ -143,6 +143,17 @@ public struct NotchRootView: View {
                 ModuleContainer(glass: glassCards && layout.island) {
                     ExpandedView(model: model, ear: ear)
                 }
+                // The modal layer: outside the glass container, which
+                // composites its glass above every other view inside it
+                // whatever the order, so a question there sat under the
+                // cards (Sea, 2026-12-12, "dark rectangle after Clear").
+                .overlay {
+                    if let q = model.deleteConfirm {
+                        DeleteConfirmCard(
+                            question: q, floating: layout.island, cancel: { model.answerDelete(false) },
+                            confirm: { model.answerDelete(true) })
+                    }
+                }
                 .environment(\.panelGlass, glassCards)
                 .environment(\.floatingCards, layout.island)
                 // D2 dense: Island's cards are dark whatever the theme, so
@@ -911,13 +922,6 @@ struct ExpandedView: View {
                             // cards; only the welcome sits on one card.
                             onCard: model.layout.island && model.tab == .home && model.welcome)
                     )
-                    .overlay {
-                        if let q = model.deleteConfirm {
-                            DeleteConfirmCard(
-                                question: q, cancel: { model.answerDelete(false) },
-                                confirm: { model.answerDelete(true) })
-                        }
-                    }
                 } else {
                     Spacer()
                 }

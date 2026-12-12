@@ -218,7 +218,13 @@ public final class NotchPanelController {
         host.autoresizingMask = [.width, .height]
         window.contentView = host
         let entry = PanelEntry(window: window, state: state)
+        // Key while open, not only while typing: Liquid Glass draws its
+        // active look (full blur, tint) only in the key window, and the
+        // grey inactive frost otherwise (Sea, 2026-12-12: active whenever
+        // the panel is open; the closed notch may stay inactive). The
+        // panel is non-activating, so the app in front stays in front.
         state.$keyboardRequested
+            .combineLatest(state.$expanded) { typing, open in typing || open }
             .removeDuplicates()
             .receive(on: DispatchQueue.main)
             .sink { [weak entry] on in entry.map { Self.setKeyboard(on, $0.window) } }

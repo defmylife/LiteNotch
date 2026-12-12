@@ -92,13 +92,17 @@ extension DeleteConfirm {
 /// The card drawn over the panel while a question is open.
 struct DeleteConfirmCard: View {
     let question: DeleteConfirm
+    /// Island: the panel has no background between its cards, so a
+    /// full-size scrim showed as a dark rectangle; only catch clicks there.
+    var floating = false
     let cancel: () -> Void
     let confirm: () -> Void
 
     var body: some View {
         ZStack {
             // Swallows clicks on the tab underneath.
-            NT.panel.opacity(0.9).contentShape(Rectangle()).onTapGesture(perform: cancel)
+            (floating ? Color.black.opacity(0.01) : NT.panel.opacity(0.9))
+                .contentShape(Rectangle()).onTapGesture(perform: cancel)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: NSpace.m) {
                 HStack(spacing: NSpace.s) {

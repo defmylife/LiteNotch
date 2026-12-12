@@ -685,7 +685,8 @@
     "body": {
       "water_mins": 60,
       "stretch_mins": 45,
-      "show": "water"
+      "show": "water",
+      "wander": false
     }
   }
 }

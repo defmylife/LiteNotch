@@ -599,6 +599,34 @@ fn main() {
         views.push((name, b.view(at + 5 * 60_000)));
     }
 
+    // Water and wander on Home's big card (`water_wander`); wander filled
+    // by ten minutes away.
+    {
+        let mut b = populated();
+        let mut s = b.settings().clone();
+        s.body.water_mins = 60;
+        s.body.stretch_mins = 45;
+        s.body.wander = true;
+        s.body.show = litenotch_core::body::BodyShow::WaterWander;
+        s.day.home_card = litenotch_core::day::HomeCard::Body;
+        b.apply(
+            Input::Command(Command::SetSettings {
+                settings: Box::new(s),
+            }),
+            T0,
+        );
+        let at = T0 + 40 * 60_000;
+        b.apply(Input::Tick, at);
+        b.apply(Input::Command(Command::ScreenAway { away: true }), at);
+        b.apply(
+            Input::Command(Command::ScreenAway { away: false }),
+            at + 10 * 60_000,
+        );
+        let back = at + 10 * 60_000;
+        b.apply(Input::Command(Command::BodyDrink), back);
+        views.push(("body-wander", b.view(back + 5 * 60_000)));
+    }
+
     // The eye break, five minutes of screen time in.
     let mut e = populated();
     let mut s = e.settings().clone();

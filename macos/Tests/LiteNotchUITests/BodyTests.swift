@@ -47,6 +47,40 @@ final class BodyTests: XCTestCase {
 
         XCTAssertNil(try fixture("idle").body)
         XCTAssertEqual(try fixture("idle").settings.body, .default)
+        XCTAssertNil(vm.body?.wander, "views without wander are as before")
+    }
+
+    func testWanderDecodesAndHomeDrawsTwoTanksAtMost() throws {
+        let vm = try fixture("body-wander")
+        XCTAssertTrue(vm.settings.body.wander)
+        XCTAssertEqual(vm.settings.body.show, .waterWander)
+        let body = try XCTUnwrap(vm.body)
+        XCTAssertNotNil(body.wander?.emptyAtMs)
+        XCTAssertNil(body.wander?.lastLabel, "nothing fills it by hand")
+        XCTAssertEqual(BodyKind.shown(body, .waterWander).map(\.0), [.water, .wander])
+        XCTAssertEqual(BodyKind.shown(body, .both).map(\.0), [.water, .stretch], "the default as before")
+        XCTAssertEqual(BodyKind.shown(body, .stretchWander).map(\.0), [.stretch, .wander])
+        XCTAssertEqual(BodyKind.shown(body, .water).map(\.0), [.water])
+        var noStretch = body
+        noStretch.stretch = nil
+        XCTAssertEqual(BodyKind.shown(noStretch, .both).map(\.0), [.water, .wander], "topped up with what is on")
+        var onlyWander = noStretch
+        onlyWander.water = nil
+        XCTAssertEqual(BodyKind.shown(onlyWander, .both).map(\.0), [.wander])
+        XCTAssertNil(BodyKind.wander.command, "no button")
+        XCTAssertEqual(BodyKind(title: "Wander"), .wander)
+        XCTAssertEqual(BodyKind.wander.closedSymbol, "hourglass")
+        XCTAssertEqual(HomeCardPick.homeGauges(vm).count, 2)
+    }
+
+    func testSettingsOffersOnlyPairsWhoseGaugesAreOn() {
+        var c = BodyConfig(waterMins: 90, stretchMins: 60)
+        XCTAssertNil(WanderSettings.options(c), "wander off: Day's own row as before")
+        c.wander = true
+        XCTAssertEqual(WanderSettings.options(c), [.both, .waterWander, .stretchWander])
+        c.stretchMins = 0
+        XCTAssertNil(WanderSettings.options(c), "two gauges on: nothing to choose")
+        XCTAssertEqual(WanderSettings.title(.stretchWander), "Stretch + wander")
     }
 }
 

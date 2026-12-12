@@ -317,6 +317,45 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   percent (`BodySchedule`). Not yet: a button on the empty peek, keeping the levels across
   a restart (they start at half), and a look at the wave in the running app
   (snapshots draw the liquid flat).
+  **Wander** (`body.wander`, off by default, this fork, Sea, 2026-12-12;
+  `WanderSettings.swift`): a third gauge that runs the other way. It
+  empties over `WANDER_MINS` (120) of screen time from half like the
+  others, but nothing fills it by hand (no button, no command): time away
+  (`Core::is_away`) fills it, a full tank per `WANDER_FILL_MINS` (25),
+  worked out once on the away→present change from how long the user was
+  away (`Gauge::fill_for`, clamped at full). Nothing ticks while away and
+  it adds no wake-up beyond `Gauge::wake`. Peeks: "Wander" at 20 % and
+  empty (`WANDER_LINES`: "Room to wander", "A few minutes off-screen
+  refills it"; water or stretch falling at the same moment say theirs
+  instead), and on return "+N% while you were away" when it gained at
+  least `WANDER_SAY_PCT` (5 %; `Peek::gain_pct`). Green (`systemGreen`,
+  #30d158 on dark) at every level, SF Symbol `hourglass`, ranked with the
+  other gauges in the closed notch (`Body::first_empty`). Why: Sea's idea,
+  empty time as creative fuel (Rowling's delayed train). The evidence is
+  thin and says so: boredom leading to creativity rests on small studies
+  (Mann & Cadman 2014) and failed to replicate (Baird 2012's incubation
+  effect, Murray 2024); people avoid empty time, even choosing mild shocks
+  over it (Wilson 2014; Dora 2021); micro-breaks do help vigour and
+  fatigue (Albulescu 2022, meta-analysis). 120 and 25 minutes are a first
+  guess to tune, not evidence. Its words are an invitation, never a limit
+  (Tang: nothing here limits or judges anyone's time). Blind spot: away
+  from the Mac but on the phone still fills it.
+  **Home shows at most two gauges** (Sea: more is too much there):
+  `body.show` gained `water_wander` and `stretch_wander`; Water + stretch
+  (`both`) stays the default, so nothing changes without wander.
+  `BodyKind.shown` picks the tanks: those `show` names that are on, topped
+  up with the others that are on, two at most. With wander on, Auto's
+  low-gauge rule (`HomeCardPick.homeGauges`) follows the gauges the card
+  shows; without it, water and stretch as before. `WanderSettings` is one
+  block (the toggle and, with wander on and at least two pairs possible,
+  "Home shows" with the pairs whose gauges are on) called once from
+  Settings › Day, so it can move to a Wellness menu by moving that call;
+  with wander off, Day's own "Show" row is unchanged. The view model's
+  `body.wander` is left out when off, so fixtures and views without it are
+  as before. Checked: Rust and Swift unit tests, off-screen snapshots
+  (all others unchanged apart from relative-time labels and the new row in
+  Settings › Day). Not yet seen in the running app. Not in this build:
+  credit for a break taken hands-off, catching an idea.
 - **Wellness** (`settings.wellness`, off by default, `core::wellness`,
   shell `Wellness/`; Settings › Day; spec `docs/specs/wellness-home.md`,
   PoC on Sea's fork): a morning check-in (mood 1–5, a Stoic prompt, one

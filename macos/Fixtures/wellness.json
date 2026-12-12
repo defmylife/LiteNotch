@@ -622,7 +622,8 @@
     "body": {
       "water_mins": 90,
       "stretch_mins": 60,
-      "show": "both"
+      "show": "both",
+      "wander": false
     },
     "wellness": {
       "enabled": true,

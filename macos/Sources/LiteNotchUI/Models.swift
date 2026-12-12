@@ -648,7 +648,7 @@ public enum HomeCardPick {
         guard vm.settings.day.homeCard == .auto else { return [] }
         var times: [Int] = []
         if newTrack(vm, nowMs: nowMs), let at = vm.media?.changedAtMs { times.append(at + musicMs) }
-        for g in [vm.body?.water, vm.body?.stretch].compactMap({ $0 }) {
+        for g in homeGauges(vm) {
             guard let end = g.emptyAtMs else { continue }
             for pct in [halfPct, lowPct] {
                 // Below `pct` from this moment on (the level rounds to whole
@@ -667,8 +667,15 @@ public enum HomeCardPick {
 
     /// The lower of the two gauges, in whole percent, or nil when both are off.
     static func lowestPct(_ vm: ViewModel, nowMs: Int) -> Int? {
-        [vm.body?.water, vm.body?.stretch].compactMap { $0 }
-            .map { BodyMath.percent($0, nowMs: nowMs) }.min()
+        homeGauges(vm).map { BodyMath.percent($0, nowMs: nowMs) }.min()
+    }
+
+    /// Water and stretch, as always; with wander on, the gauges the body
+    /// card would draw (`BodyKind.shown`), so Auto follows what it shows.
+    static func homeGauges(_ vm: ViewModel) -> [GaugeView] {
+        guard let body = vm.body else { return [] }
+        if body.wander == nil { return [body.water, body.stretch].compactMap { $0 } }
+        return BodyKind.shown(body, vm.settings.body.show).map(\.1)
     }
 }
 

@@ -55,6 +55,7 @@ final class OverflowTests: XCTestCase {
         vm.settings.day.motion = true
         vm.settings.day.icons = icons
         vm.settings.wellness = WellnessConfig(enabled: true, morning: true, evening: true, analytics: true)
+        vm.settings.body.wander = true
     }
 
     func testHomeFitsThePanelWithEveryWellnessCard() throws {
@@ -67,7 +68,7 @@ final class OverflowTests: XCTestCase {
     }
 
     func testEverySettingsSectionFitsThePanel() throws {
-        for name in ["idle", "media", "pair", "body"] {
+        for name in ["idle", "media", "pair", "body", "body-wander"] {
             for section in SettingsSection.allCases {
                 for icons in DayIcons.allCases {
                     let (vm, p) = try panel(name) { Self.everythingOn(&$0, icons: icons) }
@@ -83,7 +84,7 @@ final class OverflowTests: XCTestCase {
     }
 
     func testEveryOtherTabFitsThePanel() throws {
-        for name in ["idle", "media", "pomodoro", "pair", "banner", "caffeine", "calendar", "day", "body", "body-water"] {
+        for name in ["idle", "media", "pomodoro", "pair", "banner", "caffeine", "calendar", "day", "body", "body-water", "body-wander"] {
             let (vm, p) = try panel(name)
             XCTAssertLessThanOrEqual(height(HomeTab(vm: vm, model: p)), room.height, "Home, \(name)")
             XCTAssertLessThanOrEqual(height(MusicTab(vm: vm, model: p)), room.height, "Music, \(name)")

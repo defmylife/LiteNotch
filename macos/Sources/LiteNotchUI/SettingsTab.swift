@@ -504,6 +504,7 @@ struct SettingsTab: View {
         toggle(
             "Stretch", gauge($draft.body.stretchMins, SettingsLimits.stretchMins),
             caption: "Tap once for each stretch. The notch says so at 20 % and when either runs out.")
+        WanderSettings(config: $draft.body)
         // Wellness: the day's bookends, the plant and the week; like the
         // gauges, a quiet reading of the day, off by default.
         Hairline().padding(.vertical, 2)
@@ -551,7 +552,7 @@ struct SettingsTab: View {
                 symbols: ["wand.and.stars", "sun.max", "music.note", "figure.mind.and.body"])
         }
         .opacity(homeCardWorks ? 1 : NT.disabledOpacity)
-        if draft.day.homeCard == .body {
+        if draft.day.homeCard == .body, !draft.body.wander {
             row("Show") {
                 SegmentedPill(
                     options: [(BodyShow.water, "Water"), (.both, "Water and stretch")],
@@ -562,7 +563,7 @@ struct SettingsTab: View {
         }
     }
 
-    private var bodyOn: Bool { draft.body.waterMins > 0 || draft.body.stretchMins > 0 }
+    private var bodyOn: Bool { draft.body.waterMins > 0 || draft.body.stretchMins > 0 || draft.body.wander }
 
     /// The chosen big card has something to show.
     private var homeCardWorks: Bool {

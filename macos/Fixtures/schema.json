@@ -38,7 +38,9 @@
     ],
     "body_show": [
       "both",
-      "water"
+      "water",
+      "water_wander",
+      "stretch_wander"
     ],
     "clip_kind": [
       "text",

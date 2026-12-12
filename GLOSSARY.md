@@ -38,6 +38,11 @@ in a terminal is seen.
 
 **Screen time**: time with the screen on and unlocked, typing or not.
 
+**Wander**: the third body gauge, beside Water and Stretch. It runs down
+with screen time and fills only with time away from the screen (locked,
+asleep, lid shut); there is nothing to tap. Empty time as room to think. It
+is not a watering.
+
 **Longest stretch**: the longest time at the screen without a break or a
 stretch.
 

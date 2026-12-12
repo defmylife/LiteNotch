@@ -26,6 +26,13 @@
 //! of 10 % each were tried first and felt like too many. There is no goal
 //! for the day and nothing counts against the user: an empty gauge only
 //! means it is a good moment.
+//!
+//! Wander (fork, Sea's idea, Dec 2026) is the third gauge and runs the
+//! other way: it empties with screen time like the others, but nothing
+//! fills it by hand. Time away from the screen fills it, a full tank per
+//! `WANDER_FILL_MINS`, worked out once when the user comes back (empty
+//! time as creative fuel; the evidence is in CLAUDE.md). Nothing ticks
+//! while away.
 
 use serde::{Deserialize, Serialize};
 
@@ -50,6 +57,13 @@ pub const START_PCT: u32 = 50;
 pub const MIN_MINS: u32 = 5;
 pub const MAX_MINS: u32 = 180;
 
+/// Wander: screen time from full to empty, and time away that fills it.
+/// A first guess to tune, not evidence.
+pub const WANDER_MINS: u32 = 120;
+pub const WANDER_FILL_MINS: u32 = 25;
+/// A return that filled less than this says nothing.
+pub const WANDER_SAY_PCT: u32 = 5;
+
 /// Which gauges Home's big card shows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "snake_case")]
@@ -59,6 +73,10 @@ pub enum BodyShow {
     Both,
     /// Water only, across the whole card.
     Water,
+    /// Water and wander.
+    WaterWander,
+    /// Stretch and wander.
+    StretchWander,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -68,6 +86,8 @@ pub struct BodyConfig {
     pub water_mins: u32,
     pub stretch_mins: u32,
     pub show: BodyShow,
+    /// The wander gauge, off by default.
+    pub wander: bool,
 }
 
 impl Default for BodyConfig {
@@ -76,6 +96,7 @@ impl Default for BodyConfig {
             water_mins: 0,
             stretch_mins: 0,
             show: BodyShow::Both,
+            wander: false,
         }
     }
 }
@@ -123,6 +144,7 @@ pub fn water_gain(since_last_ms: Option<u64>) -> u32 {
 pub enum Which {
     Water,
     Stretch,
+    Wander,
 }
 
 /// One gauge.
@@ -136,6 +158,11 @@ struct Gauge {
     /// The last time it was filled, and by how much (ml for water, percent
     /// for stretch).
     last: Option<(u64, u32)>,
+    /// Fills while away (wander): since when the user has been away, and
+    /// what the last return added, in percent, until taken.
+    fills_away: bool,
+    away_from: Option<u64>,
+    gained: Option<u32>,
 }
 
 impl Gauge {
@@ -145,6 +172,16 @@ impl Gauge {
             left_ms: span_ms * u64::from(START_PCT) / 100,
             since: None,
             last: None,
+            fills_away: false,
+            away_from: None,
+            gained: None,
+        }
+    }
+
+    fn filling(span_ms: u64) -> Self {
+        Self {
+            fills_away: true,
+            ..Self::start(span_ms)
         }
     }
 
@@ -177,9 +214,26 @@ impl Gauge {
         }
         if counting != self.since.is_some() {
             self.rebase(now);
+            if self.fills_away {
+                if !counting {
+                    self.away_from = Some(now);
+                } else if let Some(from) = self.away_from.take() {
+                    self.fill_for(now.saturating_sub(from));
+                }
+            }
             self.since = counting.then_some(now);
         }
         said
+    }
+
+    /// Time away adds a full tank per `WANDER_FILL_MINS`, up to full.
+    fn fill_for(&mut self, away_ms: u64) {
+        let fill_ms = u128::from(WANDER_FILL_MINS) * 60_000;
+        let more = u128::from(away_ms) * u128::from(self.span_ms) / fill_ms;
+        let before = self.left_ms;
+        self.left_ms = (u128::from(before) + more).min(u128::from(self.span_ms)) as u64;
+        let pct = ((self.left_ms - before) * 100 + self.span_ms / 2) / self.span_ms.max(1);
+        self.gained = Some(pct as u32);
     }
 
     /// Time left at `LOW_PCT`.
@@ -235,7 +289,7 @@ impl Gauge {
     fn view(&self, which: Which) -> GaugeView {
         let label = |amount: u32| match which {
             Which::Water => format!("+{amount} ml"),
-            Which::Stretch => "+1".to_string(),
+            Which::Stretch | Which::Wander => "+1".to_string(),
         };
         GaugeView {
             span_ms: self.span_ms,
@@ -249,6 +303,7 @@ impl Gauge {
 
 pub const WATER_TITLE: &str = "Water";
 pub const STRETCH_TITLE: &str = "Stretch";
+pub const WANDER_TITLE: &str = "Wander";
 
 /// The gauge the closed notch shows (`Body::first_empty`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -286,13 +341,16 @@ pub struct GaugeView {
 pub struct BodyView {
     pub water: Option<GaugeView>,
     pub stretch: Option<GaugeView>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wander: Option<GaugeView>,
 }
 
-/// Both gauges.
+/// The gauges.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Body {
     water: Option<Gauge>,
     stretch: Option<Gauge>,
+    wander: Option<Gauge>,
 }
 
 fn span(mins: u32) -> Option<u64> {
@@ -303,12 +361,15 @@ impl Body {
     /// Takes new settings at `now`: a gauge turned on starts at half, one whose
     /// interval changed keeps its level, one turned off is gone.
     pub fn set_config(&mut self, cfg: &BodyConfig, counting: bool, now: u64) {
-        for (gauge, mins) in [
-            (&mut self.water, cfg.water_mins),
-            (&mut self.stretch, cfg.stretch_mins),
+        let wander = if cfg.wander { WANDER_MINS } else { 0 };
+        for (gauge, mins, fills) in [
+            (&mut self.water, cfg.water_mins, false),
+            (&mut self.stretch, cfg.stretch_mins, false),
+            (&mut self.wander, wander, true),
         ] {
             *gauge = match (gauge.take(), span(mins)) {
                 (_, None) => None,
+                (None, Some(s)) if fills => Some(Gauge::filling(s)),
                 (None, Some(s)) => Some(Gauge::start(s)),
                 (Some(mut g), Some(s)) => {
                     g.sync(counting, now);
@@ -329,12 +390,18 @@ impl Body {
         for (which, gauge) in [
             (Which::Water, &mut self.water),
             (Which::Stretch, &mut self.stretch),
+            (Which::Wander, &mut self.wander),
         ] {
             if let Some(at) = gauge.as_mut().and_then(|g| g.sync(counting, now)) {
                 out.push((which, at));
             }
         }
         out
+    }
+
+    /// What wander gained on the user's last return, in percent, once.
+    pub fn take_wander_gain(&mut self) -> Option<u32> {
+        self.wander.as_mut()?.gained.take()
     }
 
     /// A cup of water. Returns what it counted for in ml, or `None` when water is
@@ -357,7 +424,7 @@ impl Body {
 
     /// When the next gauge runs empty, while counting.
     pub fn next_deadline(&self) -> Option<u64> {
-        [self.water, self.stretch]
+        [self.water, self.stretch, self.wander]
             .iter()
             .flatten()
             .filter_map(Gauge::wake)
@@ -368,18 +435,22 @@ impl Body {
     /// (while counting), else the lower. Which one it is changes only when
     /// a gauge does, so it needs no wake-up of its own.
     pub fn first_empty(&self) -> Option<Closed> {
-        let mut gauges: Vec<Closed> = [(WATER_TITLE, self.water), (STRETCH_TITLE, self.stretch)]
-            .into_iter()
-            .filter_map(|(title, g)| {
-                g.map(|g| Closed {
-                    title,
-                    span_ms: g.span_ms,
-                    left_ms: g.left_ms,
-                    empty_at_ms: g.deadline(),
-                    since: g.since,
-                })
+        let mut gauges: Vec<Closed> = [
+            (WATER_TITLE, self.water),
+            (STRETCH_TITLE, self.stretch),
+            (WANDER_TITLE, self.wander),
+        ]
+        .into_iter()
+        .filter_map(|(title, g)| {
+            g.map(|g| Closed {
+                title,
+                span_ms: g.span_ms,
+                left_ms: g.left_ms,
+                empty_at_ms: g.deadline(),
+                since: g.since,
             })
-            .collect();
+        })
+        .collect();
         gauges.sort_by_key(|c| match c.since {
             Some(s) => s.saturating_add(c.left_ms),
             // Standing still: by its share left, after any counting one.
@@ -389,12 +460,13 @@ impl Body {
     }
 
     pub fn view(&self) -> Option<BodyView> {
-        if self.water.is_none() && self.stretch.is_none() {
+        if self.water.is_none() && self.stretch.is_none() && self.wander.is_none() {
             return None;
         }
         Some(BodyView {
             water: self.water.map(|g| g.view(Which::Water)),
             stretch: self.stretch.map(|g| g.view(Which::Stretch)),
+            wander: self.wander.map(|g| g.view(Which::Wander)),
         })
     }
 }
@@ -451,6 +523,7 @@ mod tests {
         let g = match which {
             Which::Water => v.water.unwrap(),
             Which::Stretch => v.stretch.unwrap(),
+            Which::Wander => v.wander.unwrap(),
         };
         let left = g
             .empty_at_ms
@@ -465,6 +538,7 @@ mod tests {
             water_mins: 1,
             stretch_mins: 9_999,
             show: BodyShow::Water,
+            wander: false,
         }
         .normalized();
         assert_eq!((cfg.water_mins, cfg.stretch_mins), (MIN_MINS, MAX_MINS));
@@ -595,6 +669,99 @@ mod tests {
         let s = b.view().unwrap().stretch.unwrap();
         assert_eq!(s.last_label.as_deref(), Some("+1"));
         assert_eq!(b.view().unwrap().water, None);
+    }
+
+    fn wander_only() -> Body {
+        let mut b = Body::default();
+        let cfg = BodyConfig {
+            wander: true,
+            ..BodyConfig::default()
+        };
+        b.set_config(&cfg, true, T0);
+        b.sync(true, T0);
+        b
+    }
+
+    fn wander_pct(b: &Body, now: u64) -> u64 {
+        let g = b.view().unwrap().wander.unwrap();
+        let left = g
+            .empty_at_ms
+            .map_or(g.left_ms, |end| end.saturating_sub(now));
+        (left * 100 + g.span_ms / 2) / g.span_ms
+    }
+
+    #[test]
+    fn wander_is_off_by_default_and_old_files_load() {
+        assert!(!BodyConfig::default().wander);
+        let old: BodyConfig =
+            serde_json::from_str(r#"{"water_mins":90,"stretch_mins":60,"show":"water"}"#).unwrap();
+        assert_eq!(
+            (old.wander, old.show, old.water_mins),
+            (false, BodyShow::Water, 90)
+        );
+        let mut b = both(60, 0);
+        assert_eq!(b.view().unwrap().wander, None);
+        assert_eq!(b.take_wander_gain(), None);
+        let json = serde_json::to_value(b.view().unwrap()).unwrap();
+        assert!(
+            json.get("wander").is_none(),
+            "views without it are as before"
+        );
+    }
+
+    #[test]
+    fn wander_drains_while_present_and_cannot_be_clicked_full() {
+        let mut b = wander_only();
+        assert_eq!(wander_pct(&b, T0), 50);
+        assert_eq!(b.view().unwrap().wander.unwrap().span_ms, 120 * MIN);
+        assert_eq!(wander_pct(&b, T0 + 30 * MIN), 25);
+        // Half a tank: 60 min to empty; 20 % is 24 min of it.
+        assert_eq!(b.next_deadline(), Some(T0 + 36 * MIN));
+        assert_eq!(
+            b.sync(true, T0 + 36 * MIN),
+            [(Which::Wander, T0 + 36 * MIN)]
+        );
+        assert!(b.sync(true, T0 + 40 * MIN).is_empty(), "said once");
+        assert_eq!(
+            b.sync(true, T0 + 60 * MIN),
+            [(Which::Wander, T0 + 60 * MIN)]
+        );
+        assert!(b.sync(true, T0 + 90 * MIN).is_empty(), "empty, said once");
+        assert_eq!(b.next_deadline(), None);
+        assert_eq!((b.drink(true, T0), b.stretch(true, T0)), (None, None));
+        assert_eq!(b.take_wander_gain(), None, "no return, no gain");
+    }
+
+    #[test]
+    fn wander_fills_once_on_return() {
+        // From empty, so the gain is plain: a full tank per 25 minutes away.
+        for (away_mins, pct) in [(5, 20), (12, 48), (60, 100)] {
+            let mut b = wander_only();
+            b.sync(true, T0 + 60 * MIN);
+            assert_eq!(wander_pct(&b, T0 + 60 * MIN), 0);
+            let gone = T0 + 60 * MIN;
+            b.sync(false, gone);
+            assert_eq!(b.next_deadline(), None, "nothing ticks while away");
+            b.sync(false, gone + 3 * MIN);
+            assert_eq!(wander_pct(&b, gone + 3 * MIN), 0, "away, it waits");
+            let back = gone + away_mins * MIN;
+            b.sync(true, back);
+            assert_eq!(wander_pct(&b, back), pct, "{away_mins} min away");
+            assert_eq!(b.take_wander_gain(), Some(pct as u32));
+            assert_eq!(b.take_wander_gain(), None, "said once");
+        }
+    }
+
+    #[test]
+    fn wander_clamps_at_full_and_rearms_its_marks() {
+        let mut b = wander_only();
+        b.sync(true, T0 + 36 * MIN);
+        b.sync(false, T0 + 40 * MIN);
+        b.sync(true, T0 + 300 * MIN);
+        assert_eq!(wander_pct(&b, T0 + 300 * MIN), 100);
+        // From 17 % to full: what it really added.
+        assert_eq!(b.take_wander_gain(), Some(83));
+        assert_eq!(b.next_deadline(), Some(T0 + 300 * MIN + 96 * MIN));
     }
 
     #[test]

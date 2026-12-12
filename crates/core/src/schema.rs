@@ -122,7 +122,7 @@ pub fn schema() -> Value {
             "gauge_style": variants!(GaugeStyle: Ring, Bar),
             "gauge_colors": variants!(GaugeColors: Accent, Usage),
             "home_card": variants!(HomeCard: Media, Day, Auto, Body),
-            "body_show": variants!(BodyShow: Both, Water),
+            "body_show": variants!(BodyShow: Both, Water, WaterWander, StretchWander),
             "day_icons": variants!(DayIcons: Sun, Tree),
             "priority": variants!(Priority: Low, Normal, High, Critical),
             "awake_mode": variants!(AwakeMode: Off, System, Display),

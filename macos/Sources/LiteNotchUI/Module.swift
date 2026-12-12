@@ -84,14 +84,15 @@ private struct ModuleSurface<S: Shape>: ViewModifier {
         if nested || !floating {
             inner.background(NT.fill, in: nestedShape)
         } else {
+            // D2 dense: dark enough to read over a white window.
             #if compiler(>=6.2)
                 if glass, #available(macOS 26, *) {
-                    inner.glassEffect(.regular, in: shape)
+                    inner.glassEffect(.regular.tint(NT.cardDenseTint), in: shape)
                 } else {
-                    inner.background(NT.fill, in: shape)
+                    inner.background(NT.cardDense, in: shape)
                 }
             #else
-                inner.background(NT.fill, in: shape)
+                inner.background(NT.cardDense, in: shape)
             #endif
         }
     }
@@ -245,5 +246,81 @@ struct ModuleContainer<Content: View>: View {
         #else
             content
         #endif
+    }
+}
+
+// MARK: - D2 blocks (this fork, Sea, 2026-12-12)
+//
+// Pages declare their blocks once; Island draws each as a dense card of
+// its own, Attached as it always drew. Island versus Attached is decided
+// here, so a page file need not read `floatingCards` itself
+// (`FloatingCountTests` keeps the number of files that do from growing).
+
+/// Island or Attached, decided in one place.
+struct IslandOr<Island: View, Attached: View>: View {
+    @ViewBuilder var island: Island
+    @ViewBuilder var attached: Attached
+    @Environment(\.floatingCards) private var floating
+
+    var body: some View {
+        if floating { island } else { attached }
+    }
+}
+
+extension View {
+    /// Island: `self` as one dense card (`floatingCard`). Attached: `self`
+    /// unchanged.
+    func block(padding: CGFloat = ModuleGrid.pad, alignment: Alignment = .topLeading) -> some View {
+        modifier(BlockCard(padding: padding, alignment: alignment))
+    }
+
+    /// Island: `self` as a floating pill (a row of controls on the panel).
+    /// Attached: unchanged.
+    func barBlock() -> some View { modifier(BarBlock()) }
+}
+
+private struct BlockCard: ViewModifier {
+    let padding: CGFloat
+    let alignment: Alignment
+    @Environment(\.floatingCards) private var floating
+    func body(content: Content) -> some View {
+        if floating { content.floatingCard(padding: padding, alignment: alignment) } else { content }
+    }
+}
+
+private struct BarBlock: ViewModifier {
+    @Environment(\.floatingCards) private var floating
+    func body(content: Content) -> some View {
+        if floating { content.padding(.horizontal, NSpace.s).padding(.vertical, 3).modulePill() } else { content }
+    }
+}
+
+/// The thin line between the columns of one card (the calendar event's
+/// When | Where | Guests).
+struct VHairline: View {
+    var body: some View {
+        Rectangle().fill(NT.hairline).frame(width: 1)
+    }
+}
+
+/// Rows of one list card, a hairline between each two.
+struct HairlineRows<Data: RandomAccessCollection, Row: View>: View {
+    let data: Data
+    var spacing: CGFloat = NSpace.s
+    @ViewBuilder let row: (Data.Element) -> Row
+
+    init(_ data: Data, spacing: CGFloat = NSpace.s, @ViewBuilder row: @escaping (Data.Element) -> Row) {
+        self.data = data
+        self.spacing = spacing
+        self.row = row
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(Array(data.enumerated()), id: \.offset) { i, e in
+                if i > 0 { Hairline().padding(.vertical, spacing) }
+                row(e)
+            }
+        }
     }
 }

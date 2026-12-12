@@ -83,6 +83,11 @@ public struct NotchRootView: View {
                     PanelFill(shape: shape, glass: true, floating: mode == .expanded && layout.island)
                         .transition(.opacity)
                 }
+            } else if mode == .expanded && layout.island {
+                // D2: Solid too, Island's cards are dense and the gaps
+                // between them see-through (Sea, 2026-12-12); the faint
+                // fill keeps clicks in the gaps (see `PanelFill`).
+                shape.fill(Color.black.opacity(0.01))
             } else {
                 shape.fill(mode == .expanded || appearance.closedFollowsTheme(hardwareNotch: model.hasNotch) ? NT.panel : Color.black)
             }
@@ -140,6 +145,9 @@ public struct NotchRootView: View {
                 }
                 .environment(\.panelGlass, glassCards)
                 .environment(\.floatingCards, layout.island)
+                // D2 dense: Island's cards are dark whatever the theme, so
+                // they read over a white window; Attached follows the theme.
+                .environment(\.colorScheme, layout.island ? .dark : scheme)
                 .environment(\.requestKeyboard, { [weak model] on in model?.requestKeyboard(on) })
                 .padding(.top, top)
                 .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.96, anchor: .top)))
@@ -1035,7 +1043,9 @@ struct TabBar: View {
             }
             .padding(3)
             .modulePill()
-            Spacer(minLength: model.layout.island ? 0 : model.notch.width + 24)
+            Spacer(minLength: NSpace.m)
+            center
+            Spacer(minLength: NSpace.m)
             HStack(spacing: 2) {
                 keepAwakeButton
                 ForEach(right, id: \.self) { tabButton($0) }
@@ -1049,6 +1059,40 @@ struct TabBar: View {
         // the counterpart of clicking the closed notch to open it.
         .contentShape(Rectangle())
         .onTapGesture { model.stripClicked() }
+    }
+
+    /// Island (D2): a page's sub-menu or title sits in the bar between
+    /// the two pills, never on the page: Timer's modes, Sessions/Usage,
+    /// the clipboard search, the wellness numbers' title.
+    @ViewBuilder private var center: some View {
+        if let vm = model.view {
+            switch model.tab {
+            case .timer:
+                SegmentedPill(
+                    options: [
+                        (TimerPane.focus, "Focus"), (TimerPane.meeting, "Meeting"),
+                        (TimerPane.countdown, "Timer"),
+                    ],
+                    selection: $model.timerPane, label: "Timer view")
+            case .agents:
+                SegmentedPill(
+                    options: [(AgentsPane.sessions, "Sessions"), (AgentsPane.usage, "Usage")],
+                    selection: $model.agentsPane, label: "Agents view")
+            case .clipboard:
+                ClipboardSearchBar(vm: vm, model: model)
+            case .home where model.wellnessAnalytics:
+                HStack(spacing: NSpace.s) {
+                    Text(verbatim: "Wellness analytics").nfont(.emphasis).foregroundStyle(NT.text1)
+                    Text(verbatim: "14 days").nfont(.body).foregroundStyle(NT.text2)
+                }
+                .lineLimit(1).fixedSize()
+                .padding(.horizontal, NSpace.l)
+                .frame(height: NControl.regular)
+                .modulePill()
+            default:
+                EmptyView()
+            }
+        }
     }
 
     private func badge(for tab: Tab) -> Int {

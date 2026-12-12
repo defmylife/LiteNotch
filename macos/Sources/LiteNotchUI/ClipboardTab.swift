@@ -342,3 +342,14 @@ private struct SearchSurface: ViewModifier {
         }
     }
 }
+
+/// Island (D2): the clipboard's search pill in the tab bar, with the
+/// eyedropper and Clear. Filled in by the Clipboard page.
+struct ClipboardSearchBar: View {
+    let vm: ViewModel
+    @ObservedObject var model: PanelState
+
+    var body: some View {
+        EmptyView()
+    }
+}

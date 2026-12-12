@@ -118,6 +118,9 @@ extension PanelState {
             let j = (i + (step.forward ? 1 : -1) + tabs.count) % tabs.count
             selectTab(tabs[j])
         case .vertical:
+            // Island: a page with a level below it (D2: overflow goes one
+            // level down) opens it on a swipe down and leaves it on one up.
+            if layout.island, levelSwipe(forward: step.forward) { return }
             // Island: the whole page swipes; Attached: only over the big card.
             guard tab == .home, let vm = view, let start, layout.island || homeCardFrame.contains(start) else { return }
             let pages = HomeCardPick.pages(vm)
@@ -129,10 +132,32 @@ extension PanelState {
         }
     }
 
+    /// Island: the up/down swipe on a page with one level below it (the
+    /// wellness numbers, Agents › Usage). False when the page has none.
+    func levelSwipe(forward: Bool) -> Bool {
+        if tab == .home && wellnessAnalytics {
+            wellnessAllNumbers = forward
+            return true
+        }
+        if tab == .agents && agentsPane == .usage {
+            usageDetail = forward
+            return true
+        }
+        return false
+    }
+
     /// Leaves a detail page (the wellness numbers, a calendar event) for
     /// its parent. False when none is open.
     @discardableResult
     public func detailBack() -> Bool {
+        if tab == .home && wellnessAllNumbers {
+            wellnessAllNumbers = false
+            return true
+        }
+        if tab == .agents && usageDetail {
+            usageDetail = false
+            return true
+        }
         if tab == .home && wellnessAnalytics {
             wellnessAnalytics = false
             return true

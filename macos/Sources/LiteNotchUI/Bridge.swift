@@ -253,7 +253,9 @@ public enum ShellCommand: Equatable {
 public enum SettingsSection: String, CaseIterable, Equatable {
     // Most used first: with more sections than the panel's height, the
     // last ones sit below the fold. Home's one choice lives under Day.
-    case general, notch, timer, music, calendar, clipboard, agents, notifications, keepAwake, day, privacy
+    // Wellness right after Notch (this fork, Sea, 2026-12-12): its own
+    // section, as it will grow; it takes over Home while on.
+    case general, notch, wellness, timer, music, calendar, clipboard, agents, notifications, keepAwake, day, privacy
 }
 
 /// What the Calendar tab shows.
@@ -563,6 +565,8 @@ public final class AppModel: ObservableObject {
         p.tab = tab
         p.settingsSection = section
         p.agentsPane = pane
+        p.usageDetail = false
+        p.wellnessAllNumbers = false
         p.timerPane = timerPane
         p.clipPreview = clipPreview
         p.calendarPage = calendarPage
@@ -606,6 +610,12 @@ public final class PanelState: ObservableObject {
     /// Home shows the wellness numbers (opened from the week card) instead
     /// of the dashboard, until the panel closes or Back is pressed.
     @Published public var wellnessAnalytics = false
+    /// Island: the wellness numbers' "All 7 numbers" page, one level below
+    /// them (a swipe down or the link), until the panel closes.
+    @Published public var wellnessAllNumbers = false
+    /// Island: Agents › Usage's "By model and project" page, one level
+    /// below the week card (a swipe down or the link).
+    @Published public var usageDetail = false
     /// The delete question over the panel (D10); closing the panel cancels it.
     @Published public var deleteConfirm: DeleteConfirm?
     /// Asks where to save an export; the real one is `SavePanel.ask`, tests
@@ -1009,6 +1019,8 @@ public final class PanelState: ObservableObject {
             hoverOpenedAt = nil
             homeCardHeld = nil
             wellnessAnalytics = false
+            wellnessAllNumbers = false
+            usageDetail = false
             deleteConfirm = nil
             // An unsaved Calendar form is dropped: a later hover must not
             // land on it with a field ready to take the keyboard.

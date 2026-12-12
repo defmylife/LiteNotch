@@ -22,7 +22,8 @@ public enum SnapshotRenderer {
             section: SettingsSection = .general, pane: AgentsPane = .sessions,
             timerPane: TimerPane = .focus, clipPreview: Int? = nil,
             calendarPage: CalendarPage = .list,
-            accessibilityNeeded: Bool = false, notchless: Bool = false, wellnessNumbers: Bool = false
+            accessibilityNeeded: Bool = false, notchless: Bool = false, wellnessNumbers: Bool = false,
+            levelDown: Bool = false, busy: Bool = false
         ) throws {
             // A pending approval opens the panel whatever `expanded` says;
             // a short canvas would show it cut off.
@@ -32,7 +33,7 @@ public enum SnapshotRenderer {
                 vm, expanded: expanded, tab: tab, section: section, pane: pane,
                 timerPane: timerPane, clipPreview: clipPreview, calendarPage: calendarPage,
                 accessibilityNeeded: accessibilityNeeded, notchless: notchless,
-                wellnessNumbers: wellnessNumbers, size: size,
+                wellnessNumbers: wellnessNumbers, levelDown: levelDown, busy: busy, size: size,
                 to: outDir.appendingPathComponent("\(name).png"))
             {
                 written.append(u)
@@ -265,15 +266,32 @@ public enum SnapshotRenderer {
                     try add("island-\(name)-expanded-\(tab.rawValue)", island, tab: tab)
                 }
                 try add("island-\(name)-expanded-agents-usage", island, tab: .agents, pane: .usage)
+                // D2: the same pages over a white, text-heavy window, the
+                // case the live build got wrong (bare text on Calendar).
+                for tab in Tab.allCases {
+                    try add("island-busy-\(name)-expanded-\(tab.rawValue)", island, tab: tab, busy: true)
+                }
                 switch name {
                 case "pomodoro":
+                    try add("island-busy-pomodoro-expanded-timer-meeting", island, tab: .timer, timerPane: .meeting, busy: true)
                     try add("island-pomodoro-expanded-timer-meeting", island, tab: .timer, timerPane: .meeting)
                     try add("island-pomodoro-expanded-timer-countdown", island, tab: .timer, timerPane: .countdown)
                 case "media":
+                    try add("island-media-expanded-agents-usage-detail", island, tab: .agents, pane: .usage, levelDown: true)
+                    try add(
+                        "island-busy-media-expanded-agents-usage-detail", island, tab: .agents, pane: .usage,
+                        levelDown: true, busy: true)
+                    try add("island-busy-media-expanded-agents-usage", island, tab: .agents, pane: .usage, busy: true)
+                    try add("island-media-expanded-settings-wellness", island, tab: .settings, section: .wellness)
                     try add("island-media-expanded-settings-day", island, tab: .settings, section: .day)
                     try add("island-media-expanded-settings-agents", island, tab: .settings, section: .agents)
                 case "wellness":
                     try add("island-wellness-numbers-expanded-home", island, wellnessNumbers: true)
+                    try add("island-wellness-all-numbers-expanded-home", island, wellnessNumbers: true, levelDown: true)
+                    try add("island-busy-wellness-numbers-expanded-home", island, wellnessNumbers: true, busy: true)
+                    try add(
+                        "island-busy-wellness-all-numbers-expanded-home", island, wellnessNumbers: true, levelDown: true,
+                        busy: true)
                     var week = island
                     week.day = nil
                     week.body = nil
@@ -281,6 +299,9 @@ public enum SnapshotRenderer {
                 case "calendar-detail":
                     if let d = island.calendar.detail {
                         try add("island-calendar-detail-expanded-calendar-event", island, tab: .calendar, calendarPage: .event(d.key))
+                        try add(
+                            "island-busy-calendar-detail-expanded-calendar-event", island, tab: .calendar,
+                            calendarPage: .event(d.key), busy: true)
                     }
                 default: break
                 }
@@ -501,7 +522,8 @@ public enum SnapshotRenderer {
         _ vm: ViewModel, expanded: Bool, tab: Tab, section: SettingsSection = .general,
         pane: AgentsPane = .sessions, timerPane: TimerPane = .focus, clipPreview: Int? = nil,
         calendarPage: CalendarPage = .list, accessibilityNeeded: Bool = false, notchless: Bool = false,
-        wellnessNumbers: Bool = false, nowMs: Int = snapshotNowMs, backdrop: Bool = false,
+        wellnessNumbers: Bool = false, levelDown: Bool = false, busy: Bool = false,
+        nowMs: Int = snapshotNowMs, backdrop: Bool = false,
         zoom: CGFloat = 1, marqueeShift: Int = 0,
         size: CGSize, to url: URL
     ) throws -> URL? {
@@ -516,6 +538,8 @@ public enum SnapshotRenderer {
             timerPane: timerPane, clipPreview: clipPreview, calendarPage: calendarPage,
             accessibilityNeeded: accessibilityNeeded)
         model.primary.wellnessAnalytics = wellnessNumbers
+        model.primary.wellnessAllNumbers = wellnessNumbers && levelDown
+        model.primary.usageDetail = tab == .agents && levelDown
         let offset = nowMs - Int(Date().timeIntervalSince1970 * 1000)
         // "System" renders dark; light variants set the theme explicitly.
         let scheme: ColorScheme = vm.settings.appearance.theme == .light ? .light : .dark
@@ -535,7 +559,10 @@ public enum SnapshotRenderer {
             }
             .scaleEffect(zoom, anchor: .top)
             .frame(width: size.width, height: size.height, alignment: .top)
-            .background(backdrop ? AnyView(PreviewRenderer.backdrop) : AnyView(Color(white: 0.5)))
+            .background(
+                busy
+                    ? AnyView(BusyBackdrop())
+                    : backdrop ? AnyView(PreviewRenderer.backdrop) : AnyView(Color(white: 0.5)))
         let renderer = ImageRenderer(content: root)
         renderer.scale = 2
         guard let cg = renderer.cgImage else { return nil }
@@ -553,5 +580,28 @@ struct NotchOutline: View {
             .stroke(Color.white.opacity(0.55), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
             .padding(.horizontal, 0.5)
             .allowsHitTesting(false)
+    }
+}
+
+/// A white window full of dark text, behind the Island snapshots that
+/// check every block sits on a card (D2): bare text shows up here at once.
+struct BusyBackdrop: View {
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            Color.white
+            VStack(alignment: .leading, spacing: 6) {
+                ForEach(0..<16, id: \.self) { i in
+                    Text(
+                        verbatim: i % 3 == 0
+                            ? "Design a boredom gauge: blank time as creative fuel"
+                            : "Proposed: A self-report, B blank time, C app-switch restlessness. The idle read happens once."
+                    )
+                    .font(.system(size: i % 3 == 0 ? 17 : 15, weight: i % 3 == 0 ? .bold : .regular))
+                    .foregroundStyle(Color.black.opacity(0.85))
+                    .lineLimit(1)
+                }
+            }
+            .padding(.horizontal, 16).padding(.top, 50)
+        }
     }
 }

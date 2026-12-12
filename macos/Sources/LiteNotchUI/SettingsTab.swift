@@ -6,6 +6,7 @@ extension SettingsSection {
         switch self {
         case .general: return "General"
         case .notch: return "Notch"
+        case .wellness: return "Wellness"
         case .day: return "Day"
         case .timer: return "Timer"
         case .music: return "Music"
@@ -22,6 +23,7 @@ extension SettingsSection {
         switch self {
         case .general: return "gearshape"
         case .notch: return "rectangle.topthird.inset.filled"
+        case .wellness: return "leaf"
         case .day: return "sun.horizon"
         case .timer: return "timer"
         case .music: return "music.note"
@@ -173,6 +175,7 @@ struct SettingsTab: View {
             )
             .environment(\.dayIcons, draft.day.icons)
             .environment(\.dayMotion, draft.day.motion)
+        case .wellness: wellness
         case .day: day
         case .timer: timer
         case .music: music
@@ -183,6 +186,11 @@ struct SettingsTab: View {
         case .keepAwake: keepAwake
         case .privacy: privacy
         }
+    }
+
+    /// Filled in by the Wellness section (D2).
+    @ViewBuilder private var wellness: some View {
+        EmptyView()
     }
 
     @ViewBuilder private var general: some View {

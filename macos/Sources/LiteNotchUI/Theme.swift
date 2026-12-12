@@ -115,6 +115,14 @@ enum NT {
     /// Selected and hovered controls.
     static let fillHi = dynamic(.fillHi)
     static let hairline = dynamic(.hairline)
+    /// D2 dense (this fork, Sea, 2026-12-12): every Island card, a dark
+    /// surface about 80 % dense, so its text reads over a white,
+    /// text-heavy window behind the see-through gaps. The cards draw in
+    /// the dark scheme whatever the theme (`NotchRootView`).
+    static let cardDense = Color(white: 0.17)
+    /// The tint of the same card drawn as Liquid Glass: frosted glass
+    /// darkened to the same density.
+    static let cardDenseTint = Color(white: 0.08).opacity(0.8)
     /// Background of the open panel, and of the closed notch and the toast
     /// when they follow the theme (`ClosedNotchChoice.theme`); otherwise
     /// those are `Color.black`.

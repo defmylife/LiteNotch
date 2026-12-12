@@ -166,7 +166,8 @@ struct WellnessAnalyticsView: View {
             }
             NotchScroll {
                 HairlineRows(wellness.series, spacing: NSpace.xs) { s in
-                    numberRow(s, name: s.metric == "decisions" ? "Decisions" : nil, context: usual(s, "").trimmingCharacters(in: .whitespaces))
+                    numberRow(
+                        s, name: s.metric == "decisions" ? "Decisions" : nil, context: usual(s, "").trimmingCharacters(in: .whitespaces))
                 }
             }
         }

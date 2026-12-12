@@ -36,7 +36,11 @@ struct ClipboardTab: View {
         } else {
             // Island: the search, the eyedropper and Clear are in the tab
             // bar (`ClipboardSearchBar`); the page is one list card.
-            IslandOr { islandList } attached: { list }
+            IslandOr {
+                islandList
+            } attached: {
+                list
+            }
         }
     }
 

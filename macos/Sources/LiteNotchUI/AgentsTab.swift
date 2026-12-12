@@ -11,7 +11,11 @@ struct AgentsTab: View {
     var body: some View {
         // Island: Sessions | Usage is in the tab bar, so the page is only
         // its cards.
-        IslandOr { islandBody } attached: { attachedBody }
+        IslandOr {
+            islandBody
+        } attached: {
+            attachedBody
+        }
     }
 
     @ViewBuilder private var islandBody: some View {
@@ -282,7 +286,11 @@ struct UsagePane: View {
     }
 
     var body: some View {
-        IslandOr { islandBody } attached: { attachedBody }
+        IslandOr {
+            islandBody
+        } attached: {
+            attachedBody
+        }
     }
 
     @ViewBuilder private var attachedBody: some View {

@@ -696,33 +696,33 @@ private struct EventRow: View {
     }
 
     private func row(times: String, ended: Bool, running: Bool) -> some View {
-            HStack(spacing: NSpace.m) {
-                Capsule().fill(event.color.map(NT.color) ?? NT.text3)
-                    .frame(width: 3, height: 26)
-                    .accessibilityHidden(true)
-                Text(verbatim: times)
-                    .nfont(.body).monospacedDigit()
-                    .foregroundStyle(running && !event.allDay ? NT.accentText : ended ? NT.text3 : NT.text2)
-                    .lineLimit(1)
-                    // 24-hour times fit 112 pt; 12-hour ones take what they need.
-                    .fixedSize()
-                    .frame(minWidth: 112, alignment: .leading)
-                VStack(alignment: .leading, spacing: NSpace.xxs) {
-                    VText(event.title).nfont(.emphasis).foregroundStyle(ended ? NT.text2 : NT.text1).lineLimit(1)
-                    let place = CalendarText.place(event)
-                    if !place.isEmpty {
-                        VText(place).nfont(.caption).foregroundStyle(NT.text3).lineLimit(1)
-                    }
+        HStack(spacing: NSpace.m) {
+            Capsule().fill(event.color.map(NT.color) ?? NT.text3)
+                .frame(width: 3, height: 26)
+                .accessibilityHidden(true)
+            Text(verbatim: times)
+                .nfont(.body).monospacedDigit()
+                .foregroundStyle(running && !event.allDay ? NT.accentText : ended ? NT.text3 : NT.text2)
+                .lineLimit(1)
+                // 24-hour times fit 112 pt; 12-hour ones take what they need.
+                .fixedSize()
+                .frame(minWidth: 112, alignment: .leading)
+            VStack(alignment: .leading, spacing: NSpace.xxs) {
+                VText(event.title).nfont(.emphasis).foregroundStyle(ended ? NT.text2 : NT.text1).lineLimit(1)
+                let place = CalendarText.place(event)
+                if !place.isEmpty {
+                    VText(place).nfont(.caption).foregroundStyle(NT.text3).lineLimit(1)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                when(ended: ended, running: running)
-                Image(systemName: "chevron.right").glyph(NGlyph.small).foregroundStyle(NT.text3)
-                    .accessibilityHidden(true)
             }
-            .padding(.horizontal, NSpace.s)
-            .frame(minHeight: 34)
-            .contentShape(Rectangle())
-            .rowHover(inset: 0)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            when(ended: ended, running: running)
+            Image(systemName: "chevron.right").glyph(NGlyph.small).foregroundStyle(NT.text3)
+                .accessibilityHidden(true)
+        }
+        .padding(.horizontal, NSpace.s)
+        .frame(minHeight: 34)
+        .contentShape(Rectangle())
+        .rowHover(inset: 0)
     }
 }
 

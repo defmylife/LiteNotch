@@ -467,6 +467,10 @@ private struct QuestionBox: ViewModifier {
 /// own padding lines the question up with the heading.
 private struct QuestionInset: ViewModifier {
     func body(content: Content) -> some View {
-        IslandOr { content } attached: { content.padding(NSpace.m) }
+        IslandOr {
+            content
+        } attached: {
+            content.padding(NSpace.m)
+        }
     }
 }

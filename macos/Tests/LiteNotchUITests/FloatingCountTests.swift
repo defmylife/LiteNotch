@@ -8,7 +8,7 @@ import XCTest
 final class FloatingCountTests: XCTestCase {
     /// Files outside Module.swift that read `floatingCards`; lower it as
     /// pages move to the blocks, never raise it.
-    static let limit = 15
+    static let limit = 6
 
     func testFewerFilesDecideTheStyleThemselves() throws {
         let sources = URL(fileURLWithPath: #filePath)

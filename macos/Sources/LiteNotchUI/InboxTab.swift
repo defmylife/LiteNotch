@@ -4,7 +4,6 @@ struct InboxTab: View {
     let vm: ViewModel
     @ObservedObject var model: PanelState
     @Environment(\.clockOffsetMs) private var offset
-    @Environment(\.floatingCards) private var floating
 
     private var send: (ShellCommand) -> Void { model.send }
 
@@ -19,45 +18,14 @@ struct InboxTab: View {
 
     var body: some View {
         let now = nowMs(Date(), offset: offset)
-        VStack(spacing: floating ? NSpace.l : NSpace.m) {
-            HStack(spacing: NSpace.m) {
-                if vm.inbox.dnd {
-                    Image(systemName: "moon.fill").glyph(NGlyph.small).foregroundStyle(NT.accentText)
-                    Text(verbatim: "Focus: less urgent notifications wait until it ends")
-                        .nfont(.body).foregroundStyle(NT.text2).lineLimit(1)
-                } else {
-                    Text(verbatim: vm.inbox.unread > 0 ? "\(vm.inbox.unread) unread" : rows.isEmpty ? "All caught up" : "All read")
-                        .nfont(.body).foregroundStyle(NT.text3)
-                }
-                Spacer(minLength: 4)
-                if vm.inbox.unread > 0 {
-                    TextPill(title: "Mark all read", height: NControl.regular) { send(.notifyMarkRead) }
-                }
-                TextPill(title: "Clear inbox", tint: rows.isEmpty ? NT.text3 : NT.text2, height: 24) {
-                    model.ask(DeleteConfirm(DeleteText.inbox(count: rows.count)) { send(.notifyClear) })
-                }
-                .disabled(rows.isEmpty)
-                .help("Remove every notification")
-            }
-            .frame(height: NControl.regular)
-            systemRow
-            if rows.isEmpty {
-                EmptyState(
-                    symbol: "bell", title: "No notifications",
-                    hint: vm.settings.notify.system
-                        ? "Notifications from LiteNotch, Claude Code and other apps appear here."
-                        : "Notifications from LiteNotch and Claude Code appear here.")
-            } else {
-                if floating {
-                    // Island: each notification is a card, like macOS's own.
-                    NotchScroll {
-                        VStack(spacing: NSpace.m) {
-                            ForEach(rows, id: \.id) { n in
-                                row(n, isBanner: n.id == vm.inbox.banner?.id, now: now)
-                                    .modifier(RowCard(horizontal: NSpace.s, vertical: 0))
-                            }
-                        }
-                    }
+        IslandOr {
+            island(now: now)
+        } attached: {
+            VStack(spacing: NSpace.m) {
+                header
+                systemRow
+                if rows.isEmpty {
+                    empty
                 } else {
                     NotchScroll {
                         ForEach(Array(rows.enumerated()), id: \.element.id) { i, n in
@@ -70,6 +38,67 @@ struct InboxTab: View {
                 }
             }
         }
+    }
+
+    /// Island: a header card (the count, Mark all read, Clear inbox), the
+    /// prompt card when it shows, then one list card with hairline rows.
+    private func island(now: Int) -> some View {
+        VStack(spacing: ModuleGrid.gap) {
+            header
+                .padding(.leading, NSpace.l).padding(.trailing, NSpace.s)
+                .frame(height: 40)
+                .module(radius: ModuleGrid.rowRadius)
+            systemRow
+            if rows.isEmpty {
+                empty.block(alignment: .center)
+            } else {
+                // The card hugs a short list and scrolls a long one.
+                ViewThatFits(in: .vertical) {
+                    islandRows(now: now)
+                    NotchScroll { islandRows(now: now) }
+                }
+                .padding(.horizontal, NSpace.s).padding(.vertical, NSpace.xs)
+                .module(radius: ModuleGrid.rowRadius)
+                .frame(maxHeight: .infinity, alignment: .top)
+            }
+        }
+    }
+
+    private func islandRows(now: Int) -> some View {
+        HairlineRows(rows, spacing: 0) { n in
+            row(n, isBanner: n.id == vm.inbox.banner?.id, now: now)
+        }
+    }
+
+    private var header: some View {
+        HStack(spacing: NSpace.m) {
+            if vm.inbox.dnd {
+                Image(systemName: "moon.fill").glyph(NGlyph.small).foregroundStyle(NT.accentText)
+                Text(verbatim: "Focus: less urgent notifications wait until it ends")
+                    .nfont(.body).foregroundStyle(NT.text2).lineLimit(1)
+            } else {
+                Text(verbatim: vm.inbox.unread > 0 ? "\(vm.inbox.unread) unread" : rows.isEmpty ? "All caught up" : "All read")
+                    .nfont(.body).foregroundStyle(NT.text3)
+            }
+            Spacer(minLength: 4)
+            if vm.inbox.unread > 0 {
+                TextPill(title: "Mark all read", height: NControl.regular) { send(.notifyMarkRead) }
+            }
+            TextPill(title: "Clear inbox", tint: rows.isEmpty ? NT.text3 : NT.text2, height: 24) {
+                model.ask(DeleteConfirm(DeleteText.inbox(count: rows.count)) { send(.notifyClear) })
+            }
+            .disabled(rows.isEmpty)
+            .help("Remove every notification")
+        }
+        .frame(height: NControl.regular)
+    }
+
+    private var empty: some View {
+        EmptyState(
+            symbol: "bell", title: "No notifications",
+            hint: vm.settings.notify.system
+                ? "Notifications from LiteNotch, Claude Code and other apps appear here."
+                : "Notifications from LiteNotch and Claude Code appear here.")
     }
 
     /// Offers other apps' notifications, or says what is still missing.
@@ -178,11 +207,10 @@ struct InboxTab: View {
 
 /// The turn-on prompt: a card of its own in the Island style.
 private struct NoticeSurface: ViewModifier {
-    @Environment(\.floatingCards) private var floating
     func body(content: Content) -> some View {
-        if floating {
+        IslandOr {
             content.padding(.horizontal, NSpace.xs).frame(height: 40).module(radius: ModuleGrid.rowRadius)
-        } else {
+        } attached: {
             content.background(NT.fill, in: RoundedRectangle(cornerRadius: NT.radiusControl, style: .continuous))
         }
     }

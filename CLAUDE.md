@@ -1090,6 +1090,37 @@ enough. Checked in Chrome at 1512 px and in a 390 px frame; previews sit two to 
   notarized; notarization needs a Developer ID certificate.
 - Only Apple silicon is built: every Mac with a notch is Apple silicon.
 
+## Keeping up with Tang (this fork)
+
+This fork exists to restyle the shell and add a few features; it must
+keep taking whatever Tang ships (Sea, 2026-12-12). Remotes here:
+`origin` = the fork, `upstream` = Tang.
+- `main` mirrors `upstream/main` and holds nothing of the fork's; it is
+  only fast-forwarded. Fork work lives on its own branches.
+- After each of Tang's releases (at least weekly), on each fork branch:
+  `scripts/sync-upstream.sh`. It fetches, fast-forwards `main`, merges
+  `upstream/main` (merge, not rebase: the branches are pushed and have
+  worktrees), stops on code conflicts (`--continue` once fixed),
+  regenerates `macos/Fixtures` instead of merging them by hand (they
+  are generated, and conflicted in every file the first time), then runs
+  fmt, clippy, the Rust and Swift tests and the Swift lint. It pushes
+  nothing. `git rerere` is on, so a conflict fixed once is fixed again
+  by itself (a re-run of the Dec 2026 merge replayed all of it).
+- Why often: 50 commits behind gave 12 code conflicts in 6 Swift files
+  plus `state.rs`; it only grows.
+- To keep conflicts few: fork features in new files (`Wellness/`,
+  `Module.swift`, `DeleteConfirm.swift`), shared files touched only by a
+  hook line; the shell uses Tang's design tokens (`NSpace`, `NControl`,
+  `NPanel`, `DESIGN.md`, which Sea wrote) rather than its own numbers,
+  so his token changes merge instead of conflicting. In conflicts,
+  Attached takes Tang's values (it is upstream's look), Island keeps the
+  fork's cards, and deletes keep the fork's `DeleteConfirm` question
+  (Tang's `ConfirmPill` stays for his own callers).
+- Not done: moving shell-only features (retype) behind Tang's
+  `ext-point` extension seam (needs that branch merged upstream), and
+  offering wellness to Tang as an off-by-default feature, which would
+  remove the fork's only large core change.
+
 ## Core and shell are held to each other
 
 `core::schema` writes `macos/Fixtures/schema.json` with the fixtures: the

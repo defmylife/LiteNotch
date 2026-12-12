@@ -138,6 +138,8 @@ struct QuestionForm: View {
     let armed: Bool
     let send: (ShellCommand) -> Void
     var keyboard: (Bool) -> Void = { _ in }
+    /// Island: who asks and the countdown, at the top of the question's card.
+    var heading: AnyView?
 
     @Environment(\.isSnapshot) private var snapshot
     @State private var draft: QuestionDraft
@@ -150,12 +152,13 @@ struct QuestionForm: View {
 
     @MainActor init(
         request: PermissionRequest, armed: Bool, send: @escaping (ShellCommand) -> Void,
-        keyboard: @escaping (Bool) -> Void = { _ in }
+        keyboard: @escaping (Bool) -> Void = { _ in }, heading: AnyView? = nil
     ) {
         self.request = request
         self.armed = armed
         self.send = send
         self.keyboard = keyboard
+        self.heading = heading
         _draft = State(initialValue: Self.previewDraft ?? QuestionDraft(request.questions))
     }
 
@@ -165,15 +168,19 @@ struct QuestionForm: View {
         let q = draft.step
         let question = request.questions[q]
         VStack(alignment: .leading, spacing: NSpace.m) {
-            if draft.count > 1 { progress }
-            NotchScroll {
-                questionBlock(q, question)
-                    .padding(NSpace.m)
-                    .frame(maxWidth: .infinity, alignment: .topLeading)
+            // Island: the heading, progress and question are one card; the
+            // answers sit under it. Attached: as before, no card.
+            VStack(alignment: .leading, spacing: NSpace.m) {
+                if let heading { heading }
+                if draft.count > 1 { progress }
+                NotchScroll {
+                    questionBlock(q, question)
+                        .modifier(QuestionInset())
+                        .frame(maxWidth: .infinity, alignment: .topLeading)
+                }
+                .modifier(QuestionBox())
             }
-            .frame(maxWidth: .infinity, minHeight: 36, maxHeight: .infinity)
-            .background(NT.fill, in: RoundedRectangle(cornerRadius: NT.radiusContainer, style: .continuous))
-            .clipShape(RoundedRectangle(cornerRadius: NT.radiusContainer, style: .continuous))
+            .block(padding: NSpace.l)
 
             HStack(spacing: NSpace.m) {
                 button("Answer in Terminal", fg: NT.text1, bg: NT.fillHi, enabled: true) {
@@ -427,13 +434,39 @@ struct QuestionForm: View {
     ) -> some View {
         Button(action: action) {
             Text(verbatim: title).nfont(.emphasis).foregroundStyle(fg)
-                .frame(maxWidth: .infinity).frame(height: NControl.decision)
-                .background(bg, in: RoundedRectangle(cornerRadius: NT.radiusControl, style: .continuous))
+                .frame(maxWidth: .infinity)
+                .modifier(DecisionSurface(fill: bg, card: bg != NT.allow))
                 .opacity(enabled ? 1 : NT.disabledOpacity)
                 .contentShape(Rectangle())
                 .controlHover(RoundedRectangle(cornerRadius: NT.radiusControl, style: .continuous))
         }
         .buttonStyle(.plain).disabled(!enabled)
         .accessibilityLabel(Text(verbatim: title))
+    }
+}
+
+/// The question's box: filled in Attached; in Island the question sits
+/// straight on its card.
+private struct QuestionBox: ViewModifier {
+    func body(content: Content) -> some View {
+        IslandOr {
+            // Top-aligned and cut at the card's edge, like a scroll view.
+            content
+                .frame(maxWidth: .infinity, minHeight: 36, maxHeight: .infinity, alignment: .top)
+                .clipped()
+        } attached: {
+            content
+                .frame(maxWidth: .infinity, minHeight: 36, maxHeight: .infinity)
+                .background(NT.fill, in: RoundedRectangle(cornerRadius: NT.radiusContainer, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: NT.radiusContainer, style: .continuous))
+        }
+    }
+}
+
+/// Room inside the filled box (Attached); none on the card (Island), whose
+/// own padding lines the question up with the heading.
+private struct QuestionInset: ViewModifier {
+    func body(content: Content) -> some View {
+        IslandOr { content } attached: { content.padding(NSpace.m) }
     }
 }

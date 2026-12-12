@@ -115,14 +115,16 @@ enum NT {
     /// Selected and hovered controls.
     static let fillHi = dynamic(.fillHi)
     static let hairline = dynamic(.hairline)
-    /// D2 dense (this fork, Sea, 2026-12-12): every Island card, a dark
-    /// surface about 80 % dense, so its text reads over a white,
-    /// text-heavy window behind the see-through gaps. The cards draw in
-    /// the dark scheme whatever the theme (`NotchRootView`).
-    static let cardDense = Color(white: 0.17)
-    /// The tint of the same card drawn as Liquid Glass: frosted glass
-    /// darkened to the same density.
-    static let cardDenseTint = Color(white: 0.08).opacity(0.8)
+    /// D2 dense (this fork, Sea, 2026-12-12): every Island card, a surface
+    /// about 80 % dense, so its text reads over a text-heavy window behind
+    /// the see-through gaps. Follows the theme like everything else
+    /// (forcing the dark scheme left Island black whatever the theme).
+    static let cardDense = dynamic(dark: NSColor(white: 0.17, alpha: 1), light: NSColor(white: 0.97, alpha: 1))
+    /// The tint of the same card drawn as Liquid Glass. Light enough that
+    /// the glass still reads as glass: at white 0.08 / 80 % the active
+    /// glass was nearly black, darker than Attached's untinted panel.
+    static let cardDenseTint = dynamic(
+        dark: NSColor(white: 0.08, alpha: 0.4), light: NSColor(white: 1, alpha: 0.4))
     /// Background of the open panel, and of the closed notch and the toast
     /// when they follow the theme (`ClosedNotchChoice.theme`); otherwise
     /// those are `Color.black`.
@@ -178,7 +180,7 @@ enum NT {
             light: NSColor(srgbRed: l.white, green: l.white, blue: l.white, alpha: l.alpha))
     }
 
-    private static func dynamic(dark: NSColor, light: NSColor) -> Color {
+    static func dynamic(dark: NSColor, light: NSColor) -> Color {
         Color(
             nsColor: NSColor(name: nil) { appearance in
                 appearance.bestMatch(from: [.darkAqua, .aqua]) == .aqua ? light : dark

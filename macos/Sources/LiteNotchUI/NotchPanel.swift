@@ -218,6 +218,22 @@ public final class NotchPanelController {
         host.autoresizingMask = [.width, .height]
         window.contentView = host
         let entry = PanelEntry(window: window, state: state)
+        // The window's appearance follows the theme too: Liquid Glass and
+        // other AppKit-drawn surfaces read the window's NSAppearance, not
+        // SwiftUI's colorScheme, so a Light theme on a Dark system still
+        // drew dark glass.
+        model.$view
+            .map { $0?.settings.appearance.theme ?? .system }
+            .removeDuplicates()
+            .receive(on: DispatchQueue.main)
+            .sink { [weak window] theme in
+                switch theme {
+                case .dark: window?.appearance = NSAppearance(named: .darkAqua)
+                case .light: window?.appearance = NSAppearance(named: .aqua)
+                case .system, .unknown: window?.appearance = nil
+                }
+            }
+            .store(in: &entry.cancellables)
         // Key while open, not only while typing: Liquid Glass draws its
         // active look (full blur, tint) only in the key window, and the
         // grey inactive frost otherwise (Sea, 2026-12-12: active whenever

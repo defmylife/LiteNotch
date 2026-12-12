@@ -156,9 +156,6 @@ public struct NotchRootView: View {
                 }
                 .environment(\.panelGlass, glassCards)
                 .environment(\.floatingCards, layout.island)
-                // D2 dense: Island's cards are dark whatever the theme, so
-                // they read over a white window; Attached follows the theme.
-                .environment(\.colorScheme, layout.island ? .dark : scheme)
                 .environment(\.requestKeyboard, { [weak model] on in model?.requestKeyboard(on) })
                 .padding(.top, top)
                 .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.96, anchor: .top)))

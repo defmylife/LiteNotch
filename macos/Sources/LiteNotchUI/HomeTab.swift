@@ -15,7 +15,11 @@ struct HomeTab: View {
         if model.welcome {
             WelcomeCard { model.app?.dismissWelcome() }
         } else if model.wellnessAnalytics, let w = vm.wellness {
-            WellnessAnalyticsView(wellness: w, back: { model.wellnessAnalytics = false }, send: model.send)
+            WellnessAnalyticsView(
+                wellness: w, back: { model.wellnessAnalytics = false }, send: model.send,
+                allNumbers: model.wellnessAllNumbers,
+                openAll: { model.wellnessAllNumbers = true },
+                closeAll: { model.wellnessAllNumbers = false })
         } else {
             dashboard
         }
@@ -36,8 +40,16 @@ struct HomeTab: View {
                     }
                 }
                 .overlay(alignment: .trailing) {
-                    PageMarker(pages: HomeCardPick.pages(vm), shown: shown) { model.showHomeCard($0, from: shown) }
-                        .offset(x: NSpace.xl)
+                    // A small card of its own (a vertical pill), so the
+                    // marker never sits bare on the window behind.
+                    if HomeCardPick.pages(vm).count > 1 {
+                        PageMarker(pages: HomeCardPick.pages(vm), shown: shown) { model.showHomeCard($0, from: shown) }
+                            .padding(.vertical, NSpace.s)
+                            .padding(.horizontal, NSpace.xxs)
+                            .modulePill()
+                            // Its own width plus a small gap past the cards.
+                            .offset(x: NSpace.xl + NSpace.xs)
+                    }
                 }
             } else {
                 grid(shown)

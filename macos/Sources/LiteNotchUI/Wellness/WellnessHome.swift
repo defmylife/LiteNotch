@@ -401,7 +401,11 @@ struct NoticedCard: View {
     var body: some View {
         Card(padding: NSpace.l) {
             VStack(alignment: .leading, spacing: NSpace.xs) {
-                Text(verbatim: "Noticed").nfont(.caption).foregroundStyle(NT.text2)
+                IslandOr {
+                    CardLabel("Noticed")
+                } attached: {
+                    Text(verbatim: "Noticed").nfont(.caption).foregroundStyle(NT.text2)
+                }
                 VText(insight?.text ?? "Nothing stands out yet. Patterns show after five days.")
                     .nfont(.body).foregroundStyle(insight == nil ? NT.text3 : NT.text1)
                     .lineLimit(4).fixedSize(horizontal: false, vertical: true)

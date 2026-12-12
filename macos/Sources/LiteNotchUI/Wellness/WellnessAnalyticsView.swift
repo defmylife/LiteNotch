@@ -9,92 +9,168 @@ struct WellnessAnalyticsView: View {
     let wellness: WellnessView
     let back: () -> Void
     let send: (ShellCommand) -> Void
+    /// Island: "All numbers", one level down.
+    var allNumbers = false
+    var openAll: () -> Void = {}
+    var closeAll: () -> Void = {}
     @State private var metric = "decisions"
-    @Environment(\.floatingCards) private var floating
 
     private var selected: WellnessSeries? {
         wellness.series.first { $0.metric == metric } ?? wellness.series.first
     }
 
     var body: some View {
-        if floating {
-            tiles.detailPage(back: back)
-        } else {
+        IslandOr {
+            island.detailPage(back: back)
+        } attached: {
             page
         }
     }
 
-    /// Island: one fact per small tile, four to a row; the chart across two
-    /// columns and the suggestions beside it. No back button: Home peeks
-    /// at the left edge (`detailPage`).
-    private var tiles: some View {
-        VStack(alignment: .leading, spacing: NSpace.l) {
-            HStack(alignment: .firstTextBaseline, spacing: NSpace.s) {
-                Text(verbatim: "Wellness analytics").nfont(.emphasis).foregroundStyle(NT.text1)
-                Text(verbatim: "14 days").nfont(.caption).foregroundStyle(NT.text3)
-                Spacer(minLength: 4)
-                DetailHint(parent: "Home")
-            }
-            if wellness.series.isEmpty {
-                Text(verbatim: "Your numbers are off. Turn them on in Settings \u{203A} Day \u{203A} Wellness.")
-                    .nfont(.body).foregroundStyle(NT.text2)
-                    .floatingCard()
-            } else {
-                let columns = Array(repeating: GridItem(.flexible(), spacing: NSpace.m), count: 4)
-                LazyVGrid(columns: columns, spacing: NSpace.m) {
-                    ForEach(wellness.series, id: \.metric) { tile($0) }
+    // MARK: Island (D2): three cards, all the numbers one level down
+
+    /// Island: today against the user's usual, the chart, and one card with
+    /// what to try and what was noticed. "All numbers" lies one level down
+    /// (`allNumbers`; a swipe down or the link). The title is in the bar.
+    @ViewBuilder private var island: some View {
+        if wellness.series.isEmpty {
+            Text(verbatim: "Your numbers are off. Turn them on in Settings \u{203A} Day \u{203A} Wellness.")
+                .nfont(.body).foregroundStyle(NT.text2)
+                .floatingCard()
+        } else if allNumbers {
+            allNumbersCard
+        } else {
+            VStack(spacing: ModuleGrid.gap) {
+                HStack(spacing: ModuleGrid.gap) {
+                    usualCard
+                    if let s = selected { chartCardIsland(s) }
                 }
-                HStack(alignment: .top, spacing: NSpace.m) {
-                    if let s = selected {
-                        VStack(alignment: .leading, spacing: NSpace.s) {
-                            HStack {
-                                VText(s.label).nfont(.captionStrong).foregroundStyle(NT.text1)
-                                Spacer(minLength: 4)
-                                Text(verbatim: "your average " + WellnessText.value(s.average, unit: s.unit))
-                                    .nfont(.caption).foregroundStyle(NT.text3)
-                            }
-                            .lineLimit(1)
-                            WellnessChart(series: s)
-                        }
-                        .floatingCard(padding: NSpace.l)
-                        // Two of the four columns, as the tiles above.
-                        .frame(width: 2 * Self.column + NSpace.m)
-                    }
-                    let shown = Array(wellness.insights.prefix(2))
-                    if shown.isEmpty { insightPlaceholder }
-                    ForEach(shown, id: \.id) { insightCard($0) }
-                }
-                .frame(maxHeight: .infinity)
+                .frame(height: Self.topRow)
+                insightsCard
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
-    /// One of the four tile columns, beside Home's sliver.
-    static let column = (ModuleGrid.contentWidth - 12 - NSpace.m - 3 * NSpace.m) / 4
+    /// Height of the top row (today vs usual, the chart).
+    static let topRow: CGFloat = 118
 
-    private func tile(_ s: WellnessSeries) -> some View {
+    private func series(_ metric: String) -> WellnessSeries? {
+        wellness.series.first { $0.metric == metric }
+    }
+
+    /// The average as context: "usual 6.0 h", "avg 14.2".
+    private func usual(_ s: WellnessSeries, _ word: String = "usual") -> String {
+        if s.metric == "mood" {
+            let i = Int(s.average.rounded())
+            return (1...5).contains(i) ? WellnessText.moods[i - 1] : "\u{2013}"
+        }
+        return word + " " + WellnessText.value(s.average, unit: s.unit)
+    }
+
+    /// One row: the name (a click charts it), the user's own average, today
+    /// in bold.
+    private func numberRow(_ s: WellnessSeries, name: String? = nil, context: String) -> some View {
         let on = s.metric == (selected?.metric ?? "")
         return Button {
             metric = s.metric
+            if allNumbers { closeAll() }
         } label: {
-            VStack(alignment: .leading, spacing: NSpace.xxs) {
-                VText(s.label).nfont(.caption).foregroundStyle(on ? NT.text1 : NT.text2).lineLimit(1)
+            HStack(spacing: NSpace.s) {
+                VText(name ?? s.label).nfont(.body).foregroundStyle(on ? NT.text1 : NT.text2).lineLimit(1)
+                Spacer(minLength: NSpace.s)
+                Text(verbatim: context).nfont(.caption).monospacedDigit().foregroundStyle(NT.text3).lineLimit(1)
                 Text(verbatim: WellnessHomeText.today(s))
-                    .nfont(.emphasis).monospacedDigit().foregroundStyle(NT.text1).lineLimit(1)
+                    .nfont(.emphasis).monospacedDigit().foregroundStyle(NT.text1)
+                    .lineLimit(1).fixedSize()
+                    .frame(minWidth: 44, alignment: .trailing)
             }
-            .padding(.horizontal, NSpace.l)
-            .padding(.vertical, NSpace.s)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .module(radius: ModuleGrid.rowRadius)
-            .overlay(
-                RoundedRectangle(cornerRadius: ModuleGrid.rowRadius, style: .continuous)
-                    .strokeBorder(on ? NT.text3 : Color.clear, lineWidth: 1)
-            )
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .help("Chart \(s.label.lowercased())")
         .accessibilityAddTraits(on ? .isSelected : [])
+    }
+
+    private var usualCard: some View {
+        let rows: [(String, String, String)] = [
+            ("screen", "Screen time", "usual"), ("decisions", "Decisions", "avg"), ("breaks", "Breaks", "usual"),
+        ]
+        return VStack(alignment: .leading, spacing: NSpace.s) {
+            CardLabel("Today vs your usual")
+            HairlineRows(rows.compactMap { r in series(r.0).map { (r, $0) } }, spacing: NSpace.xs) { item in
+                numberRow(item.1, name: item.0.1, context: usual(item.1, item.0.2))
+            }
+            Spacer(minLength: 0)
+        }
+        .floatingCard()
+    }
+
+    private func chartCardIsland(_ s: WellnessSeries) -> some View {
+        VStack(alignment: .leading, spacing: NSpace.s) {
+            HStack(alignment: .firstTextBaseline) {
+                CardLabel(s.label)
+                Spacer(minLength: NSpace.xs)
+                Text(verbatim: "14 days").nfont(.caption).foregroundStyle(NT.text3)
+            }
+            WellnessChart(series: s)
+        }
+        .floatingCard()
+        .help("Your average " + WellnessText.value(s.average, unit: s.unit))
+    }
+
+    private var insightsCard: some View {
+        let tryThis = WellnessText.tryThis(wellness)
+        let noticed = WellnessText.noticed(wellness)
+        return VStack(alignment: .leading, spacing: NSpace.xs) {
+            if tryThis == nil && noticed == nil {
+                Text(verbatim: "Suggestions show once there are five days with something counted.")
+                    .nfont(.caption).foregroundStyle(NT.text3)
+            } else {
+                HStack(alignment: .top, spacing: NSpace.xl) {
+                    if let i = tryThis { insightHalf(i, label: "Try this", color: NT.accentText) }
+                    if let i = noticed { insightHalf(i, label: "Noticed", color: NT.text2) }
+                }
+            }
+            Spacer(minLength: 0)
+            HStack {
+                Spacer()
+                Button(action: openAll) {
+                    Text(verbatim: "All \(wellness.series.count) numbers \u{203A}")
+                        .nfont(.captionStrong).foregroundStyle(NT.accentText)
+                }
+                .buttonStyle(.plain)
+                .help("Every number, today and your 14-day average (or swipe down)")
+                .accessibilityLabel(Text(verbatim: "All numbers"))
+            }
+        }
+        .floatingCard()
+    }
+
+    private func insightHalf(_ i: WellnessInsight, label: String, color: Color) -> some View {
+        VStack(alignment: .leading, spacing: NSpace.xxs) {
+            CardLabel(label, color: color, strong: true)
+            VText(i.text).nfont(.body).foregroundStyle(NT.text1)
+                .lineLimit(3).fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+        .help("\(i.why) (\(i.source))")
+    }
+
+    /// One level down: every number as one list card.
+    private var allNumbersCard: some View {
+        VStack(alignment: .leading, spacing: NSpace.xs) {
+            HStack(alignment: .firstTextBaseline) {
+                CardLabel("All numbers")
+                Spacer(minLength: NSpace.xs)
+                Text(verbatim: "14-day average \u{b7} today").nfont(.caption).foregroundStyle(NT.text3)
+            }
+            NotchScroll {
+                HairlineRows(wellness.series, spacing: NSpace.xs) { s in
+                    numberRow(s, name: s.metric == "decisions" ? "Decisions" : nil, context: usual(s, "").trimmingCharacters(in: .whitespaces))
+                }
+            }
+        }
+        .floatingCard()
     }
 
     @ViewBuilder private var page: some View {

@@ -36,11 +36,11 @@ struct CheckInCard: View {
     private var picked: Int? { mood ?? today.moodAm }
 
     var body: some View {
-        Card(padding: 12, expand: true) {
-            VStack(alignment: .leading, spacing: 8) {
+        Card(padding: NSpace.l, expand: true) {
+            VStack(alignment: .leading, spacing: NSpace.m) {
                 HStack {
                     CardLabel(WellnessHomeText.morningLabel(dayMs: today.dayMs))
-                    Spacer(minLength: 4)
+                    Spacer(minLength: NSpace.xs)
                     Button {
                         send(.wellnessSkip(slot: .am))
                     } label: {
@@ -49,19 +49,19 @@ struct CheckInCard: View {
                     .buttonStyle(.plain)
                 }
                 Text(verbatim: "How are you feeling?")
-                    .font(.system(size: 15, weight: .semibold)).foregroundStyle(NT.text1)
-                MoodPicker(selected: picked, size: 34, spacing: 8) { mood = $0 }
+                    .nfont(.title).foregroundStyle(NT.text1)
+                MoodPicker(selected: picked, size: 34, spacing: NSpace.m) { mood = $0 }
                 if picked != nil {
                     if let p = today.prompt {
-                        (Text(verbatim: p.label + " \u{b7} ").font(.system(size: NType.body.size, weight: .semibold))
+                        (Text(verbatim: p.label + " \u{b7} ").font(NType.emphasis.font)
                             .foregroundColor(NT.accentText)
                             + Text(verbatim: p.text).font(NType.body.font).foregroundColor(NT.text1))
                             .lineLimit(2).fixedSize(horizontal: false, vertical: true)
                     }
                     field
-                    HStack(spacing: 10) {
+                    HStack(spacing: NSpace.m) {
                         TextPill(
-                            title: "Save to diary", tint: NT.onAccent, background: NT.accent, height: 24,
+                            title: "Save to diary", tint: NT.onAccent, background: NT.accent, height: NControl.regular,
                             weight: .semibold
                         ) {
                             save()
@@ -80,7 +80,7 @@ struct CheckInCard: View {
                 }
                 Spacer(minLength: 0)
             }
-            .padding(.trailing, 10)
+            .padding(.trailing, NSpace.m)
             .frame(maxWidth: .infinity, alignment: .topLeading)
         }
     }
@@ -101,7 +101,7 @@ struct CheckInCard: View {
                     .accessibilityLabel(Text(verbatim: "Intention for today"))
             }
         }
-        .padding(.horizontal, 10).frame(height: 28)
+        .padding(.horizontal, NSpace.m).frame(height: NControl.regular)
         .background(NT.fillHi, in: RoundedRectangle(cornerRadius: NT.radiusControl, style: .continuous))
     }
 

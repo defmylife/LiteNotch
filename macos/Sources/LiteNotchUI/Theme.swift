@@ -465,6 +465,12 @@ enum NType: CaseIterable {
     }
 }
 
+extension NType {
+    /// Letter spacing of the eyebrow (`CardLabel`), the only text in
+    /// capitals; caption size, so a little air keeps it readable.
+    static let eyebrowTracking: CGFloat = 0.2
+}
+
 /// The spacing scale for stacks and padding in the panel, the toast and
 /// Settings: 2, 4, 6, 8, 12, 16, 24. Fifteen loose values (1 to 18) were
 /// snapped onto it in Dec 2026, rounding down on a tie so nothing grows

@@ -16,25 +16,25 @@ struct EveningReviewCard: View {
     @Environment(\.isSnapshot) private var snapshot
 
     var body: some View {
-        Card(padding: 12, expand: true) {
-            VStack(alignment: .leading, spacing: 8) {
+        Card(padding: NSpace.l, expand: true) {
+            VStack(alignment: .leading, spacing: NSpace.m) {
                 HStack(alignment: .firstTextBaseline) {
                     Text(verbatim: "Evening review")
-                        .font(.system(size: 14, weight: .semibold)).foregroundStyle(NT.text1)
-                    Spacer(minLength: 4)
+                        .nfont(.title).foregroundStyle(NT.text1)
+                    Spacer(minLength: NSpace.xs)
                     if let m = today.moodAm, (1...5).contains(m) {
                         Text(verbatim: "This morning: \(WellnessText.moods[m - 1])")
                             .nfont(.caption).foregroundStyle(NT.text2)
                     }
                 }
-                MoodPicker(selected: mood ?? today.moodPm, size: 30, spacing: 8) { mood = $0 }
+                MoodPicker(selected: mood ?? today.moodPm, size: 30, spacing: NSpace.m) { mood = $0 }
                 chips
                 Text(verbatim: questionText).nfont(.body).foregroundStyle(NT.text1)
                     .lineLimit(1).minimumScaleFactor(0.85)
                 field
-                HStack(spacing: 10) {
+                HStack(spacing: NSpace.m) {
                     TextPill(
-                        title: "Save to diary", tint: NT.onAccent, background: NT.accent, height: 24,
+                        title: "Save to diary", tint: NT.onAccent, background: NT.accent, height: NControl.regular,
                         weight: .semibold
                     ) {
                         save()
@@ -58,7 +58,7 @@ struct EveningReviewCard: View {
     }
 
     private var chips: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: NSpace.s) {
             ForEach(WellnessText.questionChips.indices, id: \.self) { i in
                 let on = question == i
                 Button {
@@ -67,7 +67,7 @@ struct EveningReviewCard: View {
                     Text(verbatim: WellnessText.questionChips[i])
                         .nfont(.caption).lineLimit(1).fixedSize()
                         .foregroundStyle(NT.text1)
-                        .padding(.horizontal, 9).frame(height: 20)
+                        .padding(.horizontal, NSpace.m).frame(height: NControl.small)
                         .background(on ? NT.accent.opacity(0.18) : Color.clear, in: Capsule())
                         .overlay(Capsule().strokeBorder(on ? NT.accent : NT.fillHi, lineWidth: 1))
                         .contentShape(Capsule())
@@ -96,7 +96,7 @@ struct EveningReviewCard: View {
                 .accessibilityLabel(Text(verbatim: questionText.isEmpty ? "Your answer" : questionText))
             }
         }
-        .padding(.horizontal, 10).padding(.vertical, 6)
+        .padding(.horizontal, NSpace.m).padding(.vertical, NSpace.s)
         .background(NT.fillHi, in: RoundedRectangle(cornerRadius: NT.radiusControl, style: .continuous))
     }
 

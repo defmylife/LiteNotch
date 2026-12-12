@@ -22,10 +22,23 @@ first, with a one-line reason, then use it.
 | Motion | `withAnimation(NMotion.x)`, `.animation(NMotion.x, value:)` | fast 0.15 s ease-out (hover, toggles, tabs) · base 0.25 s snappy (slides, scrolls) · spring (the notch opening); all `nil` under Reduce Motion |
 | Spacing | `NSpace.x` | xxs 2 · xs 4 · s 6 · m 8 · l 12 · xl 16 · xxl 24 |
 | Control height | `NControl.x` | small 22 (pills in rows, Settings controls) · regular 24 (segmented controls, toolbars; the pills' default) · decision 34 (approval and question buttons) |
+| Floating card (Island, this fork) | `.module()`, `ModuleGrid` | gap `NSpace.l` 12 · inset 12 · radius = `NT.radiusContainer` + inset = 26, for every card, a tab's included; four columns over 552 (`ModuleGrid.width(n)`) |
+| Eyebrow (this fork) | `CardLabel` | caption or captionStrong, capitals, tracking `NType.eyebrowTracking` 0.2 |
 | Panel | `NotchGeometry`, `NPanel` | 600 × 280 · inset ear + 14 · top 8 · bottom `NPanel.bottomInset` 20 · content 552 × 220 · lead card `NPanel.leadCardWidth` 226, gap `NPanel.leadCardGap` 12 |
 
 Text: SF Pro only. Hierarchy from size, weight and text1/2/3; never capitals
-or letter spacing. Labels in sentence case. Strings from the view model go
+or letter spacing, except the eyebrow (`CardLabel`) at the top of a floating
+card in this fork. Labels in sentence case.
+
+Corners nest: a shape inside another, `inset` in from its edge, has the
+outer radius minus `inset`, so the two curves stay parallel. A new card
+surface takes its radius from what sits in it, not from the eye.
+
+Deleting stored data asks first, always the same way: `DeleteConfirm`
+through `PanelState.ask`, a question over the panel that names what goes
+and says "This cannot be undone.", with Cancel and the red button
+(this fork; Sea, 2026-12-05). `ConfirmPill` (click twice) is not used here;
+removing one item with its own × asks nothing. Strings from the view model go
 through `VText` / `Text(verbatim:)`.
 
 ## Panel templates
@@ -41,7 +54,7 @@ Pick one; a seventh needs a reason.
 
 ## Components to reuse
 
-`BackButton` (the one way back from a page in a tab), `StatusTag` (a state word in a capsule; tones neutral, strong, accent, accentOutline, warning), `NotchToggle`, `IconButton`, `TextPill`, `ConfirmPill`, `SegmentedPill`,
+`BackButton` (the one way back from a page in a tab), `DeleteConfirm`, `CardLabel`, `.module()` (this fork), `StatusTag` (a state word in a capsule; tones neutral, strong, accent, accentOutline, warning), `NotchToggle`, `IconButton`, `TextPill`, `ConfirmPill`, `SegmentedPill`,
 `MiniStepper`, `ProgressBar`, `SectionLabel`, `Card`, `Hairline`,
 `EmptyState` (a whole tab) and `EmptyRowText` (a row with nothing to show), `WarningText`, `NotchScroll`, `.rowHover()`, `.controlHover()`.
 
@@ -95,6 +108,16 @@ component, not to one screen.
 - **Status tags:** the agent status chip and the "Beta" tag were two
   views; both are `StatusTag`. Beta is now caption-strong in text3, like
   Idle (it was caption in text2).
+
+- **Floating cards (this fork, Dec 2026):** the gap was 14, off the
+  scale; 12 by the tie rule above. Cards had radius 26 and a tab's card
+  22 with a 10 pt inset, so a tab's inner cards (14) were rounder than
+  their surface; now every card is 26 with a 12 pt inset, the concentric
+  radius of a `Card` inside it. A tab keeps its room (ear + 14, 8, 20).
+- **Wellness (this fork, Dec 2026):** about 60 hand values snapped to the
+  scale; 9.5 pt text to caption, 14 and 15 pt titles to title, the day
+  card's 40 pt number to `heroSmall` (light, as the other hero numbers).
+  Attached snapshots are unchanged.
 
 ## Not settled yet
 

@@ -928,14 +928,16 @@ private struct TabSurface: ViewModifier {
     func body(content: Content) -> some View {
         if onCard {
             content
-                .padding(.horizontal, 10)
-                .padding(.top, 4)
-                .padding(.bottom, 10)
+                // Inside: ModuleGrid.inset, so the corners are concentric;
+                // the content keeps the room it had (ear + 14, 8 above, 20 below).
+                .padding(.horizontal, ModuleGrid.inset)
+                .padding(.top, NSpace.xs)
+                .padding(.bottom, ModuleGrid.inset)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                .module(radius: ModuleGrid.tabRadius)
-                .padding(.horizontal, ear + 4)
-                .padding(.top, 4)
-                .padding(.bottom, 10)
+                .module()
+                .padding(.horizontal, ear + NSpace.xxs)
+                .padding(.top, NSpace.xs)
+                .padding(.bottom, NSpace.m)
         } else {
             content
                 .padding(.horizontal, ear + 14)

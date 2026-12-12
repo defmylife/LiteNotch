@@ -17,7 +17,7 @@ struct WellnessAnalyticsView: View {
 
     var body: some View {
         if wellness.series.isEmpty {
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: NSpace.m) {
                 backRow
                 Text(verbatim: "Your numbers are off. Turn them on in Settings \u{203A} Day \u{203A} Wellness.")
                     .nfont(.body).foregroundStyle(NT.text2)
@@ -25,16 +25,16 @@ struct WellnessAnalyticsView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         } else {
-            HStack(alignment: .top, spacing: 12) {
-                VStack(alignment: .leading, spacing: 4) {
-                    backRow.padding(.horizontal, 2).padding(.bottom, 2)
+            HStack(alignment: .top, spacing: NSpace.l) {
+                VStack(alignment: .leading, spacing: NSpace.xs) {
+                    backRow.padding(.horizontal, NSpace.xxs).padding(.bottom, NSpace.xxs)
                     metrics
                     Spacer(minLength: 0)
                 }
                 .frame(width: 160)
-                VStack(spacing: 10) {
+                VStack(spacing: NSpace.m) {
                     if let s = selected { chartCard(s) }
-                    HStack(alignment: .top, spacing: 10) {
+                    HStack(alignment: .top, spacing: NSpace.m) {
                         let shown = Array(wellness.insights.prefix(2))
                         if shown.isEmpty {
                             insightPlaceholder
@@ -55,13 +55,13 @@ struct WellnessAnalyticsView: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel(Text(verbatim: "Back to Home"))
-            Spacer(minLength: 4)
+            Spacer(minLength: NSpace.xs)
             Text(verbatim: "14 days").nfont(.caption).foregroundStyle(NT.text3)
         }
     }
 
     private var metrics: some View {
-        VStack(spacing: 3) {
+        VStack(spacing: NSpace.xxs) {
             ForEach(wellness.series, id: \.metric) { s in
                 let on = s.metric == (selected?.metric ?? "")
                 Button {
@@ -69,13 +69,13 @@ struct WellnessAnalyticsView: View {
                 } label: {
                     HStack {
                         VText(s.label).nfont(.caption).foregroundStyle(on ? NT.text1 : NT.text2).lineLimit(1)
-                        Spacer(minLength: 4)
+                        Spacer(minLength: NSpace.xs)
                         Text(verbatim: WellnessHomeText.today(s))
-                            .font(.system(size: NType.body.size, weight: .semibold)).monospacedDigit()
+                            .font(NType.emphasis.font).monospacedDigit()
                             .foregroundStyle(NT.text1).lineLimit(1).fixedSize()
                     }
-                    .padding(.horizontal, 9).frame(height: 23)
-                    .background(on ? NT.fillHi : NT.fill, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                    .padding(.horizontal, NSpace.m).frame(height: NControl.small)
+                    .background(on ? NT.fillHi : NT.fill, in: RoundedRectangle(cornerRadius: NT.radiusControl, style: .continuous))
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -85,11 +85,11 @@ struct WellnessAnalyticsView: View {
     }
 
     private func chartCard(_ s: WellnessSeries) -> some View {
-        Card(padding: 11) {
-            VStack(alignment: .leading, spacing: 6) {
+        Card(padding: NSpace.l) {
+            VStack(alignment: .leading, spacing: NSpace.s) {
                 HStack {
-                    VText(s.label).font(.system(size: NType.caption.size, weight: .semibold)).foregroundStyle(NT.text1)
-                    Spacer(minLength: 4)
+                    VText(s.label).font(NType.captionStrong.font).foregroundStyle(NT.text1)
+                    Spacer(minLength: NSpace.xs)
                     Text(verbatim: "your average " + WellnessText.value(s.average, unit: s.unit))
                         .nfont(.caption).foregroundStyle(NT.text3)
                 }
@@ -100,7 +100,7 @@ struct WellnessAnalyticsView: View {
     }
 
     private var insightPlaceholder: some View {
-        Card(padding: 11, expand: true) {
+        Card(padding: NSpace.l, expand: true) {
             Text(verbatim: "Suggestions show once there are five days with something counted.")
                 .nfont(.caption).foregroundStyle(NT.text3)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -111,13 +111,13 @@ struct WellnessAnalyticsView: View {
         let topic = WellnessHomeText.topic(i)
         let tint: Color =
             i.id == "long_sitting" ? Color(nsColor: .systemOrange) : (i.kind == .noticed ? NT.text2 : NT.accentText)
-        return Card(padding: 11, expand: true) {
-            VStack(alignment: .leading, spacing: 4) {
+        return Card(padding: NSpace.l, expand: true) {
+            VStack(alignment: .leading, spacing: NSpace.xs) {
                 CardLabel(topic, color: tint, strong: true)
                 VText(i.text).nfont(.caption).foregroundStyle(NT.text1)
                     .lineLimit(3).fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
-                VText("Why: \(i.source)").font(.system(size: 9.5)).foregroundStyle(NT.text3)
+                VText("Why: \(i.source)").nfont(.caption).foregroundStyle(NT.text3)
                     .lineLimit(1)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)

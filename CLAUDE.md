@@ -458,18 +458,19 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   **Floating cards, Island only (this fork, Sea, Dec 2026; `Module.swift`):**
   in the Island style the open panel has no background of its own and
   every block is a card of its own (`module()`, continuous corners of
-  26 pt, 14 pt apart on a four-column grid of the 552 pt content width):
-  Home's big card is 2 x 2 (`ModuleGrid.width(2)`, 269 pt; a wellness page
+  26 pt, 12 pt apart on a four-column grid of the 552 pt content width;
+  tokens and the concentric-corner rule in DESIGN.md):
+  Home's big card is 2 x 2 (`ModuleGrid.width(2)`, 270 pt; a wellness page
   keeps its mockup width), the timer is 2 x 1 with the calendar and day
   rows under it when they are on (36 pt each), agents and inbox are 1 x 1
   each (`HomeRow(tile:)`: icon above, the two lines, then what the row had
   on its right; same content). Every other tab, and Home's welcome and
-  wellness numbers, sits on one card (`TabSurface`, corners 22 pt) with
+  wellness numbers, sits on one card (`TabSurface`, corners 26 pt, inset 12) with
   exactly the room it had before (24 pt each side, 8 above, 20 below), so
   `OverflowTests` still measures the right space. The tab bar is two
   pills. A `Card` inside a card (`inModule`) is the plain fill at 14 pt,
   never a second glass. With Glass each card is `.glassEffect(.regular)`
-  inside one `GlassEffectContainer` (spacing 2, so cards 14 pt apart do
+  inside one `GlassEffectContainer` (spacing 2, so cards a gap apart do
   not melt together); the panel keeps only the invisible 0.01 fill
   (`PanelFill(floating:)`) so clicks and scrolls in the gaps never reach
   the app behind. Solid keeps the panel colour behind solid cards. The

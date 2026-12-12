@@ -9,14 +9,15 @@ import SwiftUI
 /// A card inside a card (a tab's own `Card` inside the card the tab sits
 /// on) is the plain fill it always was, never a second glass.
 enum ModuleGrid {
-    /// Space between cards.
-    static let gap: CGFloat = 14
-    /// Corners of a floating card; a card inside one keeps
-    /// `NT.radiusContainer`.
-    static let radius: CGFloat = 26
-    /// The card a whole tab sits on: a little tighter, its content starts
-    /// near the top.
-    static let tabRadius: CGFloat = 22
+    /// Space between cards: `NSpace.l` (was 14, off the scale; a tie
+    /// rounds down, as in DESIGN.md).
+    static let gap: CGFloat = NSpace.l
+    /// Corners of a floating card, concentric with what sits in it: a
+    /// `Card` (corners `NT.radiusContainer`) `inset` in from its edge gets
+    /// `radiusContainer + inset`. Was 26 for cards and 22 for a tab's,
+    /// which left a tab's inner cards rounder than their surface.
+    static let inset: CGFloat = NSpace.l
+    static let radius: CGFloat = NT.radiusContainer + inset
     static let columns = 4
     /// The width tab content gets (see `ExpandedView`).
     static let contentWidth = NotchGeometry.expandedSize.width - 2 * (NotchGeometry.expandedEar + 14)
@@ -109,7 +110,7 @@ struct ModuleContainer<Content: View>: View {
     var body: some View {
         #if compiler(>=6.2)
             if glass, #available(macOS 26, *) {
-                // Small spacing: cards 14 pt apart must not melt together.
+                // Small spacing: cards a gap apart must not melt together.
                 GlassEffectContainer(spacing: 2) { content }
             } else {
                 content

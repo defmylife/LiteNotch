@@ -9,14 +9,14 @@ struct WeekCard: View {
     let nowMs: Int
 
     var body: some View {
-        Card(padding: 12, expand: true) {
-            VStack(alignment: .leading, spacing: 6) {
+        Card(padding: NSpace.l, expand: true) {
+            VStack(alignment: .leading, spacing: NSpace.s) {
                 CardLabel("This week \u{b7} garden")
                 Spacer(minLength: 0)
                 grid
                 Spacer(minLength: 0)
             }
-            .padding(.trailing, 12)
+            .padding(.trailing, NSpace.l)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
         .accessibilityElement(children: .contain)
@@ -24,8 +24,8 @@ struct WeekCard: View {
     }
 
     private var grid: some View {
-        HStack(alignment: .top, spacing: 4) {
-            VStack(alignment: .trailing, spacing: 5) {
+        HStack(alignment: .top, spacing: NSpace.xs) {
+            VStack(alignment: .trailing, spacing: NSpace.xs) {
                 Color.clear.frame(width: 1, height: 32)
                 legend("mood").frame(height: 16)
                 legend("decisions").frame(height: 15)
@@ -35,7 +35,7 @@ struct WeekCard: View {
                 let isToday = i == wellness.week.count - 1
                 let screen = isToday ? WellnessText.screenMs(wellness.today, nowMs: nowMs) : d.screenMs
                 let empty = d.mood == nil && d.decisions == 0 && screen == 0
-                VStack(spacing: 5) {
+                VStack(spacing: NSpace.xs) {
                     PlantIcon(stage: d.plantStage, size: 32, color: isToday ? NT.grow : NT.grow.opacity(0.7))
                     Group {
                         if let m = d.mood {
@@ -46,15 +46,15 @@ struct WeekCard: View {
                     }
                     .frame(width: 16, height: 16)
                     Text(verbatim: empty ? "\u{2013}" : "\(d.decisions)")
-                        .font(.system(size: NType.body.size, weight: .semibold)).monospacedDigit()
+                        .font(NType.emphasis.font).monospacedDigit()
                         .foregroundStyle(empty ? NT.text3 : NT.text1)
                         .frame(height: 15)
                     Text(verbatim: screen == 0 ? "\u{2013}" : WellnessText.duration(screen).replacingOccurrences(of: " ", with: ""))
-                        .font(.system(size: 9.5)).monospacedDigit().foregroundStyle(NT.text3)
+                        .nfont(.caption).monospacedDigit().foregroundStyle(NT.text3)
                         .lineLimit(1).minimumScaleFactor(0.7)
                         .frame(height: 13)
                     Text(verbatim: WellnessText.weekdayShort(d.dayMs))
-                        .font(.system(size: 9.5)).foregroundStyle(isToday ? NT.text1 : NT.text3)
+                        .nfont(.caption).foregroundStyle(isToday ? NT.text1 : NT.text3)
                         .lineLimit(1)
                 }
                 .frame(maxWidth: .infinity)
@@ -63,6 +63,6 @@ struct WeekCard: View {
     }
 
     private func legend(_ s: String) -> some View {
-        Text(verbatim: s).font(.system(size: 9.5)).foregroundStyle(NT.text3).lineLimit(1).fixedSize()
+        Text(verbatim: s).nfont(.caption).foregroundStyle(NT.text3).lineLimit(1).fixedSize()
     }
 }

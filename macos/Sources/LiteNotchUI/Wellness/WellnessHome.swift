@@ -18,7 +18,9 @@ enum WellnessLayout {
     }
 }
 
-/// Small caps label above a card's content, as in the mockups.
+/// The eyebrow: a capitals label above a floating card's content, as in
+/// the mockups; the one place capitals and letter spacing are allowed
+/// (DESIGN.md, Text).
 struct CardLabel: View {
     let text: String
     var color: Color = NT.text2
@@ -32,8 +34,8 @@ struct CardLabel: View {
 
     var body: some View {
         Text(verbatim: text.uppercased())
-            .font(.system(size: NType.caption.size, weight: strong ? .semibold : .regular))
-            .tracking(0.2)
+            .nfont(strong ? .captionStrong : .caption)
+            .tracking(NType.eyebrowTracking)
             .foregroundStyle(color)
             .lineLimit(1)
     }
@@ -129,34 +131,34 @@ struct WellnessDayCard: View {
     var body: some View {
         EverySecond(interval: 60) { now in
             let p = Format.dayPercent(startMs: day.startMs, endMs: day.endMs, nowMs: now)
-            Card(padding: 12, expand: true) {
+            Card(padding: NSpace.l, expand: true) {
                 VStack(alignment: .leading, spacing: 0) {
                     HStack(alignment: .top) {
-                        VStack(alignment: .leading, spacing: 2) {
+                        VStack(alignment: .leading, spacing: NSpace.xxs) {
                             Text(verbatim: WellnessHomeText.hours(config)).nfont(.caption).foregroundStyle(NT.text2)
                             Text(verbatim: Format.dayProgress(p))
-                                .font(.system(size: 40, weight: .semibold)).monospacedDigit()
-                                .tracking(-1).foregroundStyle(NT.text1).lineLimit(1)
+                                .nfont(.heroSmall)
+                                .foregroundStyle(NT.text1).lineLimit(1)
                             Text(verbatim: "Today\u{2019}s plant \u{b7} " + WellnessHomeText.watered(today.waterings))
                                 .nfont(.caption).foregroundStyle(NT.text2).lineLimit(1)
                         }
-                        Spacer(minLength: 8)
+                        Spacer(minLength: NSpace.m)
                         PlantIcon(stage: today.plantStage, size: 64)
                     }
-                    Spacer(minLength: 8)
+                    Spacer(minLength: NSpace.m)
                     if today.intention != nil || today.moodAm != nil {
                         Hairline()
-                        VStack(alignment: .leading, spacing: 3) {
+                        VStack(alignment: .leading, spacing: NSpace.xxs) {
                             CardLabel(intentionLabel, color: NT.accentText, strong: true)
                             if let i = today.intention {
                                 VText(i).nfont(.body).foregroundStyle(NT.text1)
                                     .lineLimit(2).fixedSize(horizontal: false, vertical: true)
                             }
                         }
-                        .padding(.top, 8)
+                        .padding(.top, NSpace.m)
                     }
                 }
-                .padding(.trailing, 12)
+                .padding(.trailing, NSpace.l)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             }
         }
@@ -179,8 +181,8 @@ struct GaugeBarsCard: View {
 
     var body: some View {
         EverySecond(interval: 60) { now in
-            Card(padding: 12) {
-                VStack(alignment: .leading, spacing: 8) {
+            Card(padding: NSpace.l) {
+                VStack(alignment: .leading, spacing: NSpace.m) {
                     if let w = gauges.water { bar("Water", w, .systemBlue, now) }
                     if let s = gauges.stretch { bar("Stretch", s, .systemOrange, now) }
                     if let note {
@@ -193,7 +195,7 @@ struct GaugeBarsCard: View {
 
     private func bar(_ name: String, _ g: GaugeView, _ color: NSColor, _ now: Int) -> some View {
         let pct = BodyMath.percent(g, nowMs: now)
-        return VStack(spacing: 4) {
+        return VStack(spacing: NSpace.xs) {
             HStack {
                 Text(verbatim: name)
                 Spacer()
@@ -220,17 +222,17 @@ struct DecisionsCard: View {
 
     var body: some View {
         let t = wellness.today
-        Card(padding: 12, expand: true) {
-            VStack(alignment: .leading, spacing: 4) {
+        Card(padding: NSpace.l, expand: true) {
+            VStack(alignment: .leading, spacing: NSpace.xs) {
                 HStack(alignment: .firstTextBaseline) {
                     CardLabel("Decisions today")
-                    Spacer(minLength: 4)
+                    Spacer(minLength: NSpace.xs)
                     if let a = WellnessHomeText.average(wellness, "decisions") {
                         Text(verbatim: WellnessHomeText.avg(a)).nfont(.caption).foregroundStyle(NT.text3)
                     }
                 }
                 Text(verbatim: "\(t.decisionsTotal)")
-                    .font(.system(size: NType.display.size, weight: .semibold)).monospacedDigit()
+                    .font(NType.display.font)
                     .foregroundStyle(NT.text1)
                 Text(verbatim: WellnessHomeText.decisionParts(t.decisions))
                     .nfont(.caption).foregroundStyle(NT.text2).lineLimit(1).minimumScaleFactor(0.8)
@@ -252,17 +254,17 @@ struct DayStartCard: View {
 
     var body: some View {
         EverySecond(interval: 60) { now in
-            Card(padding: 12) {
-                VStack(alignment: .leading, spacing: 2) {
+            Card(padding: NSpace.l) {
+                VStack(alignment: .leading, spacing: NSpace.xxs) {
                     if let d = day {
                         let p = Format.dayPercent(startMs: d.startMs, endMs: d.endMs, nowMs: now)
                         Text(verbatim: p < 0 ? "Day starts \(WellnessHomeText.clock(config.startMin))" : WellnessHomeText.hours(config))
                             .nfont(.caption).foregroundStyle(NT.text2)
                         Text(verbatim: Format.dayProgress(p))
-                            .font(.system(size: NType.display.size, weight: .semibold)).monospacedDigit()
+                            .font(NType.display.font)
                             .foregroundStyle(NT.text1)
                     }
-                    HStack(spacing: 6) {
+                    HStack(spacing: NSpace.s) {
                         PlantIcon(stage: today.plantStage, size: 14)
                         Text(verbatim: PlantIcon.growth(today.plantStage).name + " \u{b7} " + WellnessHomeText.watered(today.waterings))
                             .nfont(.caption).foregroundStyle(NT.text3).lineLimit(1)
@@ -284,8 +286,8 @@ struct PlainlyCard: View {
     var body: some View {
         let t = wellness.today
         let avg = WellnessHomeText.average(wellness, "decisions")
-        Card(padding: 12, expand: true) {
-            VStack(alignment: .leading, spacing: 5) {
+        Card(padding: NSpace.l, expand: true) {
+            VStack(alignment: .leading, spacing: NSpace.xs) {
                 CardLabel("Today, plainly")
                 row("Screen time", WellnessText.duration(WellnessText.screenMs(t, nowMs: nowMs)))
                 row("Longest stretch", WellnessText.duration(t.longestStretchMs))
@@ -293,7 +295,7 @@ struct PlainlyCard: View {
                 row("Decisions", avg.map { "\(t.decisionsTotal) \u{b7} " + WellnessHomeText.avg($0) } ?? "\(t.decisionsTotal)")
                 row("App switches", "\(t.appSwitches)")
                 row("Plant", WellnessHomeText.watered(t.waterings))
-                Spacer(minLength: 2)
+                Spacer(minLength: NSpace.xxs)
                 Text(verbatim: WellnessHomeText.plainlyNote(wellness))
                     .nfont(.caption).foregroundStyle(NT.text3)
                     .lineLimit(3).fixedSize(horizontal: false, vertical: true)
@@ -305,7 +307,7 @@ struct PlainlyCard: View {
     private func row(_ name: String, _ value: String) -> some View {
         HStack {
             Text(verbatim: name).foregroundStyle(NT.text2)
-            Spacer(minLength: 6)
+            Spacer(minLength: NSpace.s)
             Text(verbatim: value).monospacedDigit().foregroundStyle(NT.text1)
         }
         .nfont(.caption).lineLimit(1)
@@ -319,8 +321,8 @@ struct NoticedCard: View {
     let insight: WellnessInsight?
 
     var body: some View {
-        Card(padding: 12) {
-            VStack(alignment: .leading, spacing: 4) {
+        Card(padding: NSpace.l) {
+            VStack(alignment: .leading, spacing: NSpace.xs) {
                 Text(verbatim: "Noticed").nfont(.caption).foregroundStyle(NT.text2)
                 VText(insight?.text ?? "Nothing stands out yet. Patterns show after five days.")
                     .nfont(.body).foregroundStyle(insight == nil ? NT.text3 : NT.text1)
@@ -337,8 +339,8 @@ struct TryThisCard: View {
     let openNumbers: () -> Void
 
     var body: some View {
-        Card(padding: 12, expand: true) {
-            VStack(alignment: .leading, spacing: 6) {
+        Card(padding: NSpace.l, expand: true) {
+            VStack(alignment: .leading, spacing: NSpace.s) {
                 CardLabel("Try this week", color: NT.accentText, strong: true)
                 VText(insight?.text ?? "Keep going as you are.")
                     .nfont(.body).foregroundStyle(NT.text1)
@@ -346,7 +348,7 @@ struct TryThisCard: View {
                 Spacer(minLength: 0)
                 Button(action: openNumbers) {
                     Text(verbatim: "Open wellness analytics \u{203A}")
-                        .font(.system(size: NType.caption.size + 0.5, weight: .semibold))
+                        .nfont(.captionStrong)
                         .foregroundStyle(NT.accentText)
                 }
                 .buttonStyle(.plain)

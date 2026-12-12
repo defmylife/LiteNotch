@@ -100,23 +100,23 @@ struct DeleteConfirmCard: View {
             // Swallows clicks on the tab underneath.
             NT.panel.opacity(0.9).contentShape(Rectangle()).onTapGesture(perform: cancel)
                 .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 6) {
+            VStack(alignment: .leading, spacing: NSpace.m) {
+                HStack(spacing: NSpace.s) {
                     Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(NT.deny)
                         .accessibilityHidden(true)
                     Text(verbatim: question.title).nfont(.emphasis).foregroundStyle(NT.text1)
                 }
                 VText(question.detail).nfont(.body).foregroundStyle(NT.text2)
                     .fixedSize(horizontal: false, vertical: true)
-                HStack(spacing: 8) {
+                HStack(spacing: NSpace.m) {
                     Spacer(minLength: 0)
-                    TextPill(title: "Cancel", tint: NT.text1, height: 26, action: cancel)
+                    TextPill(title: "Cancel", tint: NT.text1, height: NControl.regular, action: cancel)
                     TextPill(
-                        title: question.confirm, tint: .white, background: NT.deny, height: 26, weight: .semibold,
+                        title: question.confirm, tint: .white, background: NT.deny, height: NControl.regular, weight: .semibold,
                         action: confirm)
                 }
             }
-            .padding(12)
+            .padding(NSpace.l)
             .frame(maxWidth: 360)
             .background(NT.fill, in: RoundedRectangle(cornerRadius: NT.radiusContainer, style: .continuous))
             .background(NT.panel, in: RoundedRectangle(cornerRadius: NT.radiusContainer, style: .continuous))

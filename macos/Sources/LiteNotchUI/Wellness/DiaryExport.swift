@@ -8,7 +8,7 @@ struct CopyForNotionButton: View {
     @State private var copied = false
 
     var body: some View {
-        TextPill(title: copied ? "Copied" : "Copy for Notion", height: 22) {
+        TextPill(title: copied ? "Copied" : "Copy for Notion", height: NControl.small) {
             send(.wellnessCopyDiary)
             copied = true
         }

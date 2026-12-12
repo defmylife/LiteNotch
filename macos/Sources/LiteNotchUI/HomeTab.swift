@@ -60,7 +60,7 @@ struct HomeTab: View {
     /// belong to the big one.
     @ViewBuilder private func wellnessSide(_ shown: HomeCardShown, _ w: WellnessView) -> some View {
         let now = nowMs(Date(), offset: offset)
-        VStack(spacing: floating ? ModuleGrid.gap : 12) {
+        VStack(spacing: floating ? ModuleGrid.gap : NSpace.l) {
             switch shown {
             case .reflect where w.today.bookend == .evening:
                 PlainlyCard(wellness: w, nowMs: now)

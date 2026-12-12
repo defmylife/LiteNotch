@@ -9,8 +9,6 @@ struct ClipboardTab: View {
     var afterCopy: (() -> Void)? = nil
 
     @Environment(\.isSnapshot) private var snapshot
-    /// Island: each clip is a slim card of its own.
-    @Environment(\.floatingCards) private var floating
     @Environment(\.clockOffsetMs) private var offset
     @State private var query = ""
     @State private var queryWork: DispatchWorkItem?
@@ -22,16 +20,86 @@ struct ClipboardTab: View {
     @FocusState private var focused: Bool
 
     private var items: [ClipView] { vm.clipboard.items }
-    private var hasUnpinned: Bool { items.contains { !$0.pinned } || !vm.colors.isEmpty }
+    private var hasUnpinned: Bool { Self.hasUnpinned(vm) }
+
+    /// Whether Clear history has anything to remove.
+    static func hasUnpinned(_ vm: ViewModel) -> Bool {
+        vm.clipboard.items.contains { !$0.pinned } || !vm.colors.isEmpty
+    }
 
     var body: some View {
         if let id = model.clipPreview, let item = items.first(where: { $0.id == id }),
             let source = Thumbnails.source(of: item)
         {
             ClipPreview(item: item, source: source, copy: { copy(item) }, close: { model.clipPreview = nil })
+                .block()
         } else {
-            list
+            // Island: the search, the eyedropper and Clear are in the tab
+            // bar (`ClipboardSearchBar`); the page is one list card.
+            IslandOr { islandList } attached: { list }
         }
+    }
+
+    /// Island (D2): one list card. The picked colours are its first row,
+    /// the clips hairline rows under it.
+    private var islandList: some View {
+        let colors = Array(vm.colors.compactMap(ColorMath.normalize).prefix(8))
+        return VStack(alignment: .leading, spacing: 0) {
+            if !colors.isEmpty {
+                swatchRow(colors)
+                Hairline().padding(.vertical, NSpace.xs)
+            }
+            if items.isEmpty {
+                empty.frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                NotchScroll {
+                    HairlineRows(items, spacing: 0) { item in
+                        row(item, now: nowMs(Date(), offset: offset))
+                    }
+                }
+            }
+        }
+        .block(padding: NSpace.m)
+    }
+
+    /// Island: the picked colours as the list's first row, the latest's
+    /// hex at the right; a click on either copies it again.
+    private func swatchRow(_ colors: [String]) -> some View {
+        HStack(spacing: NSpace.s) {
+            Image(systemName: "eyedropper").glyph(NGlyph.small)
+                .foregroundStyle(NT.text3)
+                .help("Colours you picked from the screen")
+            ForEach(Array(colors.enumerated()), id: \.offset) { _, hex in swatch(hex) }
+            Spacer(minLength: NSpace.xs)
+            if let first = colors.first {
+                Button {
+                    model.send(.colorPicked(hex: first))
+                } label: {
+                    Text(verbatim: "\(first) \u{00B7} click to copy")
+                        .nfont(.caption).monospaced().foregroundStyle(NT.text3).lineLimit(1).fixedSize()
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help("Copy \(first)")
+                .accessibilityLabel(Text(verbatim: "Copy \(first)"))
+            }
+        }
+        .padding(.horizontal, NSpace.xs)
+        .frame(height: NControl.regular)
+    }
+
+    private func swatch(_ hex: String) -> some View {
+        Button {
+            model.send(.colorPicked(hex: hex))
+        } label: {
+            Circle().fill(NT.color(hex))
+                .frame(width: 18, height: 18)
+                .overlay(Circle().strokeBorder(NT.hairline, lineWidth: 1))
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .help("Copy \(hex)")
+        .accessibilityLabel(Text(verbatim: "Copy \(hex)"))
     }
 
     private var list: some View {
@@ -52,31 +120,17 @@ struct ClipboardTab: View {
             if items.isEmpty {
                 empty
             } else {
-                if floating {
-                    NotchScroll {
-                        let now = nowMs(Date(), offset: offset)
-                        VStack(spacing: NSpace.m) {
-                            ForEach(items, id: \.id) { item in
-                                row(item, now: now)
-                                    .padding(.horizontal, NSpace.l)
-                                    .padding(.vertical, NSpace.xs)
-                                    .module(radius: ModuleGrid.rowRadius)
-                            }
-                        }
+                NotchScroll {
+                    let now = nowMs(Date(), offset: offset)
+                    ForEach(Array(items.enumerated()), id: \.element.id) { idx, item in
+                        row(item, now: now)
+                        if idx < items.count - 1 { Hairline().padding(.horizontal, NSpace.s) }
                     }
-                } else {
-                    NotchScroll {
-                        let now = nowMs(Date(), offset: offset)
-                        ForEach(Array(items.enumerated()), id: \.element.id) { idx, item in
-                            row(item, now: now)
-                            if idx < items.count - 1 { Hairline().padding(.horizontal, NSpace.s) }
-                        }
-                        .padding(.horizontal, NSpace.s)
-                    }
-                    // Rows reach 6 pt past the column so their hover fill has
-                    // room while the text stays aligned with the search field.
-                    .padding(.horizontal, -6)
+                    .padding(.horizontal, NSpace.s)
                 }
+                // Rows reach 6 pt past the column so their hover fill has
+                // room while the text stays aligned with the search field.
+                .padding(.horizontal, -6)
             }
         }
         .onAppear {
@@ -124,7 +178,7 @@ struct ClipboardTab: View {
         }
         .padding(.horizontal, NSpace.m)
         .frame(height: 30)
-        .modifier(SearchSurface())
+        .background(NT.fill, in: RoundedRectangle(cornerRadius: NT.radiusControl, style: .continuous))
     }
 
     /// Colours picked from the screen; a click copies one again.
@@ -135,19 +189,7 @@ struct ClipboardTab: View {
                 Image(systemName: "eyedropper").glyph(NGlyph.small)
                     .foregroundStyle(NT.text3)
                     .help("Colours you picked from the screen")
-                ForEach(Array(colors.enumerated()), id: \.offset) { _, hex in
-                    Button {
-                        model.send(.colorPicked(hex: hex))
-                    } label: {
-                        Circle().fill(NT.color(hex))
-                            .frame(width: 18, height: 18)
-                            .overlay(Circle().strokeBorder(NT.hairline, lineWidth: 1))
-                            .contentShape(Circle())
-                    }
-                    .buttonStyle(.plain)
-                    .help("Copy \(hex)")
-                    .accessibilityLabel(Text(verbatim: "Copy \(hex)"))
-                }
+                ForEach(Array(colors.enumerated()), id: \.offset) { _, hex in swatch(hex) }
                 Spacer(minLength: 4)
                 if let first = colors.first {
                     VText(first).nfont(.caption).monospaced().foregroundStyle(NT.text3)
@@ -202,7 +244,10 @@ struct ClipboardTab: View {
     }
 
     /// Items Clear would remove, when the list shows all of them.
-    private var clearCount: Int? {
+    private var clearCount: Int? { Self.clearCount(vm) }
+
+    static func clearCount(_ vm: ViewModel) -> Int? {
+        let items = vm.clipboard.items
         guard vm.clipboard.query.isEmpty, items.count == vm.clipboard.total else { return nil }
         return items.filter { !$0.pinned }.count
     }
@@ -330,26 +375,83 @@ public enum ClipActions: Equatable {
     }
 }
 
-/// The search field: a floating pill in the Island style, the plain fill
-/// otherwise (and in the ⇧⌘V window).
-private struct SearchSurface: ViewModifier {
-    @Environment(\.floatingCards) private var floating
-    func body(content: Content) -> some View {
-        if floating {
-            content.controlSurface(Capsule())
-        } else {
-            content.background(NT.fill, in: RoundedRectangle(cornerRadius: NT.radiusControl, style: .continuous))
-        }
-    }
-}
-
-/// Island (D2): the clipboard's search pill in the tab bar, with the
-/// eyedropper and Clear. Filled in by the Clipboard page.
+/// Island (D2): the clipboard's search pill in the tab bar: the search
+/// field, then the eyedropper and Clear history. The page under it is the
+/// list (`ClipboardTab`); ↑ ↓ Return belong to the ⇧⌘V window only, which
+/// keeps its own field (it is not Island).
 struct ClipboardSearchBar: View {
     let vm: ViewModel
     @ObservedObject var model: PanelState
+    @Environment(\.isSnapshot) private var snapshot
+    @State private var query: String
+    @State private var queryWork: DispatchWorkItem?
+    @FocusState private var focused: Bool
+
+    init(vm: ViewModel, model: PanelState) {
+        self.vm = vm
+        _model = ObservedObject(wrappedValue: model)
+        _query = State(initialValue: vm.clipboard.query)
+    }
 
     var body: some View {
-        EmptyView()
+        let hasUnpinned = ClipboardTab.hasUnpinned(vm)
+        HStack(spacing: NSpace.s) {
+            Image(systemName: "magnifyingglass").glyph(NGlyph.small)
+                .foregroundStyle(NT.text3)
+            if snapshot {
+                Text(verbatim: query.isEmpty ? "Search clipboard" : query)
+                    .nfont(.body).foregroundStyle(query.isEmpty ? NT.text3 : NT.text1).lineLimit(1)
+                Spacer(minLength: 0)
+            } else {
+                TextField(
+                    "", text: $query,
+                    prompt: Text(verbatim: "Search clipboard").foregroundColor(NT.text3)
+                )
+                .textFieldStyle(.plain)
+                .font(NType.body.font)
+                .foregroundStyle(NT.text1)
+                .focused($focused)
+                .onChange(of: query) { _, q in debounce(q) }
+                .onSubmit { focused = false }
+                .simultaneousGesture(TapGesture().onEnded { model.requestKeyboard(true) })
+                .accessibilityLabel(Text(verbatim: "Search clipboard"))
+            }
+            if !query.isEmpty && !snapshot {
+                IconButton(symbol: "xmark.circle.fill", label: "Clear search", size: NGlyph.small, frame: 24) { query = "" }
+            }
+            VHairline().frame(height: NSpace.l)
+            IconButton(
+                symbol: "eyedropper", label: "Pick a colour from the screen", size: NGlyph.small, frame: 24,
+                help: "Pick a colour from anywhere on the screen and copy it as #RRGGBB"
+            ) { model.pickColor() }
+            Button {
+                model.ask(DeleteConfirm(DeleteText.clipboard(count: ClipboardTab.clearCount(vm))) { model.send(.clipClear) })
+            } label: {
+                Text(verbatim: "Clear")
+                    .nfont(.emphasis).foregroundStyle(hasUnpinned ? NT.text1 : NT.text3)
+                    .padding(.horizontal, NSpace.s)
+                    .frame(height: NControl.regular)
+                    .contentShape(Capsule())
+                    .controlHover(Capsule())
+            }
+            .buttonStyle(.plain)
+            .disabled(!hasUnpinned)
+            .help("Remove everything except pinned items, and the picked colours")
+            .accessibilityLabel(Text(verbatim: "Clear history"))
+        }
+        .padding(.leading, NSpace.m)
+        .padding(.trailing, NSpace.xs)
+        .padding(.vertical, 3)
+        .frame(maxWidth: 320)
+        .modulePill()
+        .onChange(of: focused) { _, f in model.requestKeyboard(f) }
+        .onDisappear { model.requestKeyboard(false) }
+    }
+
+    private func debounce(_ q: String) {
+        queryWork?.cancel()
+        let work = DispatchWorkItem { model.send(.clipQuery(q)) }
+        queryWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15, execute: work)
     }
 }

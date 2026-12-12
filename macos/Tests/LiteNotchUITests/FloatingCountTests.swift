@@ -18,8 +18,8 @@ final class FloatingCountTests: XCTestCase {
             FileManager.default.enumerator(at: sources, includingPropertiesForKeys: nil)?
             .compactMap { $0 as? URL }.filter { $0.pathExtension == "swift" } ?? []
         let readers = try files.filter { url in
-            url.lastPathComponent != "Module.swift"
-                && (try String(contentsOf: url, encoding: .utf8)).contains("\\.floatingCards")
+            guard url.lastPathComponent != "Module.swift" else { return false }
+            return try String(contentsOf: url, encoding: .utf8).contains("\\.floatingCards")
         }
         let names = readers.map(\.lastPathComponent).sorted()
         print("floatingCards readers outside Module.swift: \(names.count) \(names)")

@@ -159,7 +159,12 @@ enum Bench {
                 }
             }
             if env["LITENOTCH_BENCH_OPEN"] == "1" {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 1) { model.primary.open() }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+                    model.primary.open()
+                    // A tab to show once open (preview renders), over the
+                    // landing rule's pick.
+                    if let t = env["LITENOTCH_BENCH_TAB"].flatMap(Tab.init(rawValue:)) { model.primary.tab = t }
+                }
             }
         }
     #else

@@ -650,7 +650,10 @@ scripts/         build-app.sh, bench.sh, coverage.sh
     it). The strip opens with today at its left edge, again after past
     days arrive (`lead`); once the user scrolls it moves as little as
     needed to keep the pill in view. The pill animates on the lit days,
-    not their indices, so days arriving do not slide it. A click scrolls
+    not their indices, so days arriving do not slide it. The strip is drawn twice, plain and lit, the lit copy masked by
+    the pill, so colours flip right under its edge as it slides; animating
+    each circle's colour cross-faded the text and looked blurred (Dec
+    2026). Not yet seen in the running app. A click scrolls
     the list to that day. A sideways swipe over the strip scrolls it
     instead of changing tab (`calendarStripFrame`).
   - *The form* writes title, times, calendar, place, link and notes

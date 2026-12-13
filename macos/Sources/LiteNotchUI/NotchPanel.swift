@@ -25,6 +25,16 @@ final class NotchPanel: NSPanel {
     }
 
     override var canBecomeKey: Bool { allowsKey }
+
+    /// Private AppKit hook (undocumented): Liquid Glass draws its active
+    /// look (full blur, tint) only in a window with the active appearance,
+    /// normally the key window, and grey frost otherwise. The panel is
+    /// rarely key, so it claims the active appearance always (Sea,
+    /// 2026-12-13: the open panel and the toast look active without taking
+    /// the keyboard). Checked on macOS 27.2: same pixels as a key window.
+    /// If a macOS update renames it, nothing breaks; the glass is grey again.
+    @objc func _hasActiveAppearance() -> Bool { true }
+    @objc func _hasActiveAppearanceIgnoringKeyFocus() -> Bool { true }
     override var canBecomeMain: Bool { false }
 }
 
@@ -234,13 +244,11 @@ public final class NotchPanelController {
                 }
             }
             .store(in: &entry.cancellables)
-        // Key while open, not only while typing: Liquid Glass draws its
-        // active look (full blur, tint) only in the key window, and the
-        // grey inactive frost otherwise (Sea, 2026-12-12: active whenever
-        // the panel is open; the closed notch may stay inactive). The
-        // panel is non-activating, so the app in front stays in front.
+        // Key only while a text field wants keystrokes: a key panel takes
+        // the keyboard from the app the user is typing in (tried keeping
+        // it key while open, Sea dropped it, 2026-12-13). The active glass
+        // look comes from `NotchPanel._hasActiveAppearance` instead.
         state.$keyboardRequested
-            .combineLatest(state.$expanded) { typing, open in typing || open }
             .removeDuplicates()
             .receive(on: DispatchQueue.main)
             .sink { [weak entry] on in entry.map { Self.setKeyboard(on, $0.window) } }

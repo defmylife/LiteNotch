@@ -607,9 +607,13 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   `NT.glassTint`): Solid as Attached's (black / 0.965), glass untinted
   in the light scheme and darkened (white 0.08 at 40 %) in the dark one,
   in both styles, so Attached's glass is no longer pixel-identical to
-  upstream in Dark. Chosen from live renders of all eight looks. The
-  panel window is key while open (Liquid Glass draws its active look only
-  in the key window; the tint is dropped in the inactive one), its
+  upstream in Dark. Chosen from live renders of all eight looks. Liquid
+  Glass draws its active look (blur, tint) only in a window with the
+  active appearance, normally the key one; keeping the panel key while
+  open took the keyboard from the user's app (tried, dropped), so
+  `NotchPanel` overrides the private `_hasActiveAppearance` to claim it
+  always (same pixels as a key window on macOS 27.2; a rename would only
+  bring back the grey frost), its
   `appearance` follows the theme (glass reads the window's, not
   SwiftUI's), and the delete question sits above the
   `GlassEffectContainer`, which composites glass over every other view

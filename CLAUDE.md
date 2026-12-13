@@ -600,9 +600,21 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   build with the macOS 26 SDK (`#if compiler(>=6.2)`) and macOS 26 at run
   time (`GlassSupport`); otherwise the row is disabled with the reason and
   the panel draws Solid. `ImageRenderer` snapshots never show glass.
-  Glass is always Apple's Frosted (`regular`) glass, untinted; there are
-  no style or tint options (tried and dropped), so the system's own glass
-  setting applies.
+  Glass is always Apple's Frosted (`regular`) glass with no style or tint
+  options for the user (tried and dropped), so the system's own glass
+  setting applies. **This fork, one palette (Sea, 2026-12-13):** Island
+  and Attached share their colours (`NT.cardDense` = the panel colour,
+  `NT.glassTint`): Solid as Attached's (black / 0.965), glass untinted
+  in the light scheme and darkened (white 0.08 at 40 %) in the dark one,
+  in both styles, so Attached's glass is no longer pixel-identical to
+  upstream in Dark. Chosen from live renders of all eight looks. The
+  panel window is key while open (Liquid Glass draws its active look only
+  in the key window; the tint is dropped in the inactive one), its
+  `appearance` follows the theme (glass reads the window's, not
+  SwiftUI's), and the delete question sits above the
+  `GlassEffectContainer`, which composites glass over every other view
+  inside it. Checked with live captures (`LITENOTCH_BENCH_TAB`), not
+  snapshots, which never draw glass.
   While an approval is waiting the panel is drawn Solid even with Glass
   chosen: its text is contrast-tested against the solid colour only.
 - **Agent integration** is Claude Code hooks → `litenotch hook` (reads the

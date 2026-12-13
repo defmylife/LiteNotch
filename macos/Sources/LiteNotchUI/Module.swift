@@ -87,7 +87,7 @@ private struct ModuleSurface<S: Shape>: ViewModifier {
             // D2 dense: dark enough to read over a white window.
             #if compiler(>=6.2)
                 if glass, #available(macOS 26, *) {
-                    inner.glassEffect(.regular.tint(NT.cardDenseTint), in: shape)
+                    inner.glassEffect(.regular.tint(NT.glassTint), in: shape)
                 } else {
                     inner.background(NT.cardDense, in: shape)
                 }

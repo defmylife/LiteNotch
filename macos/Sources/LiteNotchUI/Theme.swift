@@ -115,16 +115,16 @@ enum NT {
     /// Selected and hovered controls.
     static let fillHi = dynamic(.fillHi)
     static let hairline = dynamic(.hairline)
-    /// D2 dense (this fork, Sea, 2026-12-12): every Island card, a surface
-    /// about 80 % dense, so its text reads over a text-heavy window behind
-    /// the see-through gaps. Follows the theme like everything else
-    /// (forcing the dark scheme left Island black whatever the theme).
-    static let cardDense = dynamic(dark: NSColor(white: 0.17, alpha: 1), light: NSColor(white: 0.97, alpha: 1))
-    /// The tint of the same card drawn as Liquid Glass. Light enough that
-    /// the glass still reads as glass: at white 0.08 / 80 % the active
-    /// glass was nearly black, darker than Attached's untinted panel.
-    static let cardDenseTint = dynamic(
-        dark: NSColor(white: 0.08, alpha: 0.4), light: NSColor(white: 1, alpha: 0.4))
+    /// One palette for Island and Attached (Sea, 2026-12-13, after live
+    /// renders of all eight looks): Solid cards are the panel colour
+    /// (black / 0.965), as Attached's panel; glass is untinted in the
+    /// light scheme, as Attached's, and darkened in the dark scheme, as
+    /// Island's. Before, Island had its own grey 0.17 / 0.97 cards and an
+    /// 80 % dark tint in both schemes, so the two styles never matched.
+    static let cardDense = dynamic(.panel)
+    /// The tint of every Liquid Glass surface (Island cards, Attached's
+    /// panel, the glass closed notch).
+    static let glassTint = dynamic(dark: NSColor(white: 0.08, alpha: 0.4), light: NSColor(white: 1, alpha: 0))
     /// Background of the open panel, and of the closed notch and the toast
     /// when they follow the theme (`ClosedNotchChoice.theme`); otherwise
     /// those are `Color.black`.

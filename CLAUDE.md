@@ -500,20 +500,42 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   glass with Glass) and the open panel draws in the dark scheme whatever
   the theme, so cards read over a white, text-heavy window; the gaps
   between cards are see-through in Solid too (the panel keeps only the
-  0.01 fill). Nothing in Island is bare: a page's sub-menu or title sits
-  in the tab bar between its two pills (`TabBar.center`: Timer's modes,
-  Sessions/Usage, the clipboard search with the eyedropper and Clear,
-  "Wellness analytics · 14 days"); lists are one card with hairline rows
+  0.01 fill). Nothing in Island is bare: every control and list sits on
+  a card or a pill; lists are one card with hairline rows
   (`HairlineRows`, Inbox, Clipboard with the picked colours as its first
-  row, Calendar one card per day under one bar card holding the strip,
-  Today and New event, the Meeting agenda); one object is one card (a
+  row, Calendar's days, the Meeting agenda); one object is one card (a
   calendar event with When | Where | Guests split by `VHairline`, the
   approval with its command in an outline; its three answers stay three
   buttons; the approval header is gone in Island, only "‹ 1 of 2 ›" as a
-  pill); overflow goes one level down (Agents › Usage's "By model and
-  project" page, `PanelState.usageDetail`; the wellness numbers' "All 7
-  numbers", `wellnessAllNumbers`; a swipe down opens, up or right
-  leaves). Pages choose Island or Attached through `IslandOr`, `block()`
+  pill); the wellness numbers' "All 7 numbers" is one level down
+  (`wellnessAllNumbers`; a swipe down opens, up or right leaves).
+  **D2 order (Sea, 2026-12-12; replaces "sub-menus in the bar" and the
+  per-page Island layouts of D2):** Float keeps Attached's order and
+  orientation; cards only wrap existing blocks; mode pills stay top-left
+  under the tabs. Reason: one layout to learn, the style changes the
+  surface only. Agents › Sessions is Attached's list on one card (the
+  session cards three across are gone); Agents › Usage is Attached's
+  two columns, limits on a card and the week, legend and where it went
+  on one card, models | projects side by side there (`VHairline`; the
+  "By model and project" level below and `usageDetail` are gone); Timer
+  › Focus is the ring card, then today's counts and the schedule as two
+  cards where Attached has a hairline; Meeting keeps the presets beside
+  the mode switch (in one pill); Clipboard is the search row (search,
+  eyedropper, Clear history, each a small card) over one list card;
+  Calendar is Attached's row (Today, strip, New event) over one list
+  card with the days in it (the card per day, two across, is gone).
+  The one exception, **the bar's middle** (Sea, 2026-12-13): with a
+  hardware notch the top bar's middle stays empty, since the notch
+  covers it; without one it holds the page's sub-menu or search row
+  (Sessions | Usage, Focus | Meeting | Timer, the clipboard's search row,
+  "Wellness analytics · 14 days"). Reason: use the space the hardware
+  gives, never hide controls under the notch. `NotchLayout.menuInBar`
+  (Island and no `hasNotch`, the panel's existing safe-area reading)
+  decides; pages read it as `\.menuInBar` and drop their own row, which
+  they keep with a notch. Attached is unchanged either way (its rows were
+  always on the page). Tested: `IslandOrderTests`, `OverflowTests`
+  (Island pages fit with the row on the page or in the bar), Attached
+  snapshots unchanged pixel for pixel except the "1m ago" labels. Pages choose Island or Attached through `IslandOr`, `block()`
   and `barBlock()` in `Module.swift`; `FloatingCountTests` keeps the
   number of other files that read `floatingCards` from growing. Island
   snapshots over a white busy window: `island-busy-*` (`BusyBackdrop`),
@@ -1367,9 +1389,23 @@ command after changing the core.
   one-number tiles: group them into one card of up to 3 rows. A list is
   one card with hairline rows. One object is one card. A title heads
   its card, never a card of its own. Overflow goes one level down (swipe
-  down or tap through), never into more cards. Sub-menus sit in the bar.
+  down or tap through), never into more cards. Island keeps Attached's
+  order and orientation (D2 order, above); a sub-menu sits in the bar's
+  middle only without a notch.
   Why reworded: "3 facts per widget" let Usage reach 5 cards and the
   wellness numbers 10, each card passing while the page did not.
+- **Float keeps Attached's order** (Sea, 2026-12-12; this fork). Island
+  keeps Attached's order and orientation; cards only wrap existing
+  blocks; mode pills stay top-left under the tabs. Reason: one layout to
+  learn, the style changes the surface only. Replaces "sub-menus in the
+  bar". Build a page once and wrap its blocks (`block()`, `Card`,
+  `IslandOr` for the surface only), never a second Island layout.
+- **The bar's middle and the notch** (Sea, 2026-12-13; this fork). With
+  a hardware notch, always keep the top bar's middle empty (the notch
+  covers it). Without a notch, always use the top bar's middle for the
+  page's sub-menu or search row. Reason: use the space the hardware
+  gives, never hide controls under the notch. One switch decides:
+  `NotchLayout.menuInBar`.
 - **Island: every block on a card** (Sea, 2026-12-12; this fork). Every
   text and control in the Island panel sits on a card or a pill: the
   tab bar, sub-menus, page actions and the page marker included. The
@@ -1491,7 +1527,9 @@ with targeted tests of the logic behind them (Dec 2026: 72 % → 86.5 %).
 The scenarios run `dist/LiteNotch-bench.app` (`build-app.sh --bench`,
 `-DLITENOTCH_BENCH`), the only build that reads `LITENOTCH_DATA_DIR` and the
 `LITENOTCH_BENCH_*` variables (start-up commands, open the panel, a stand-in
-now-playing library); see `Bench` in `macos/Sources/LiteNotch/main.swift`.
+now-playing library; for live renders `LITENOTCH_BENCH_TAB`, `_PANE` and
+`_NOTCH=1`, which lays the panel out as beside a notch on a Mac without
+one); see `Bench` in `macos/Sources/LiteNotch/main.swift`.
 They were in every build until 0.2.8-beta: the start-up commands go through
 the user's own click path (settings, hook install), which the socket is
 built never to reach, and the library would be loaded into the entitled

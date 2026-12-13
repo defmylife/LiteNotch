@@ -95,33 +95,15 @@ struct MeetingPane: View {
     private var stopped: Bool { m.runState == .stopped || m.runState == .unknown }
 
     var body: some View {
-        IslandOr {
-            // Island (D2): the presets in one pill at the top (bare chips
-            // ran over the window behind), then the lead card and the
-            // agenda card.
-            VStack(alignment: .leading, spacing: ModuleGrid.gap) {
-                if stopped {
-                    HStack(spacing: NSpace.xs) {
-                        Text(verbatim: "Preset").nfont(.caption).foregroundStyle(NT.text3)
-                            .padding(.horizontal, NSpace.s)
-                        MeetingPresets(m: m, send: model.send, inPill: true)
-                    }
-                    .padding(NSpace.xxs)
-                    .modulePill()
-                }
-                HStack(spacing: ModuleGrid.gap) {
-                    lead.frame(width: NPanel.leadCardWidth)
-                    agenda
-                        .frame(minHeight: 0, maxHeight: .infinity, alignment: .top).clipped()
-                        .floatingCard(padding: NSpace.l)
-                }
-                .frame(maxHeight: .infinity)
-            }
-            // The tab's height, so the agenda scrolls under the presets.
-            .frame(height: ModuleGrid.contentHeight, alignment: .top)
-        } attached: {
-            HStack(alignment: .top, spacing: NPanel.leadCardGap) {
-                lead.frame(width: NPanel.leadCardWidth)
+        // The presets are in `TimerHeader`, beside the mode switch, in
+        // both styles. Island: the agenda on a card of its own.
+        HStack(alignment: .top, spacing: NPanel.leadCardGap) {
+            lead.frame(width: NPanel.leadCardWidth)
+            IslandOr {
+                agenda
+                    .frame(minHeight: 0, maxHeight: .infinity, alignment: .top).clipped()
+                    .floatingCard(padding: NSpace.l)
+            } attached: {
                 agenda
             }
         }

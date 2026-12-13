@@ -128,77 +128,41 @@ private struct CalendarList: View {
     }
 
     private func list(_ days: [CalendarText.Day], now: Int, today: Int) -> some View {
-        IslandOr {
-            // Island: the strip and its buttons on one bar card, then a
-            // card per day, two side by side.
-            VStack(alignment: .leading, spacing: ModuleGrid.gap) {
-                HStack(spacing: NSpace.s) {
-                    strip(days, today: today)
-                    noticeLabel
-                    todayButton(days, now: now, today: today)
-                    newButton
-                }
-                .padding(.horizontal, NSpace.s)
-                .frame(height: Self.barHeight)
-                .module(radius: ModuleGrid.rowRadius)
-                scroller(days) {
-                    VStack(spacing: ModuleGrid.gap) {
-                        if loading(back: true) { LoadingRow() }
-                        LazyVGrid(
-                            columns: Array(repeating: GridItem(.flexible(), spacing: ModuleGrid.gap, alignment: .top), count: 2),
-                            alignment: .leading, spacing: ModuleGrid.gap
-                        ) {
-                            ForEach(days) { day in
-                                DayCard(day: day, now: now, loaded: loaded, model: model)
-                                    .equatable()
-                                    .frame(minHeight: Self.dayHeight, alignment: .top)
-                                    .module(radius: ModuleGrid.rowRadius)
-                                    .id(day.id)
-                                    .background(FrameReporter(id: day.id, report: moved))
-                            }
-                        }
-                        .scrollTargetLayout()
-                        if loading(back: false) { LoadingRow() }
-                        if vm.calendar.range?.truncated == true { moreButton(days, now: now) }
-                    }
-                }
+        // The same page in both styles (Sea, 2026-12-12): Today, the
+        // strip and New event on a row, then one list of days. Island only
+        // puts the list on a card.
+        VStack(alignment: .leading, spacing: NSpace.s) {
+            HStack(spacing: NSpace.s) {
+                // On the left, where the strip starts: back to today from
+                // however far it scrolled.
+                todayButton(days, now: now, today: today)
+                // Opens with today at its left edge; after the user scrolls,
+                // it follows the list as little as it can.
+                strip(days, today: today)
+                    // Island: on a pill, not bare over the window behind.
+                    .barBlock()
+                noticeLabel
+                Spacer(minLength: 4)
+                newButton
             }
-        } attached: {
-            VStack(alignment: .leading, spacing: NSpace.s) {
-                HStack(spacing: NSpace.s) {
-                    // On the left, where the strip starts: back to today from
-                    // however far it scrolled.
-                    todayButton(days, now: now, today: today)
-                    // Opens with today at its left edge; after the user scrolls,
-                    // it follows the list as little as it can.
-                    strip(days, today: today)
-                    noticeLabel
-                    Spacer(minLength: 4)
-                    newButton
-                }
-                .padding(.horizontal, NSpace.xs)
-                scroller(days) {
-                    LazyVStack(alignment: .leading, spacing: NSpace.xxs) {
-                        if loading(back: true) { LoadingRow() }
-                        ForEach(Array(days.enumerated()), id: \.element.id) { i, day in
-                            DaySection(day: day, first: i == 0, now: now, loaded: loaded, model: model)
-                                .equatable()
-                                .id(day.id)
-                                .background(FrameReporter(id: day.id, report: moved))
-                        }
-                        if loading(back: false) { LoadingRow() }
-                        if vm.calendar.range?.truncated == true { moreButton(days, now: now) }
+            .padding(.horizontal, NSpace.xs)
+            scroller(days) {
+                LazyVStack(alignment: .leading, spacing: NSpace.xxs) {
+                    if loading(back: true) { LoadingRow() }
+                    ForEach(Array(days.enumerated()), id: \.element.id) { i, day in
+                        DaySection(day: day, first: i == 0, now: now, loaded: loaded, model: model)
+                            .equatable()
+                            .id(day.id)
+                            .background(FrameReporter(id: day.id, report: moved))
                     }
-                    .scrollTargetLayout()
+                    if loading(back: false) { LoadingRow() }
+                    if vm.calendar.range?.truncated == true { moreButton(days, now: now) }
                 }
+                .scrollTargetLayout()
             }
+            .block(padding: NSpace.s)
         }
     }
-
-    /// Island: the bar card's height, and a day card's least height (the
-    /// rest of the tab, so two days fill it).
-    private static let barHeight: CGFloat = 44
-    private static let dayHeight: CGFloat = ModuleGrid.contentHeight - barHeight - ModuleGrid.gap
 
     private func todayButton(_ days: [CalendarText.Day], now: Int, today: Int) -> some View {
         TextPill(title: "Today", height: NControl.small) {
@@ -364,43 +328,6 @@ private struct DaySection: View, Equatable {
                 EventRow(event: e, nowMs: now) { model.calendarPage = .event(e.key) }
             }
         }
-    }
-}
-
-/// Island: one day of the list as a card, its day as the eyebrow and its
-/// events as hairline rows. Equatable like `DaySection`.
-private struct DayCard: View, Equatable {
-    let day: CalendarText.Day
-    let now: Int
-    let loaded: Bool
-    let model: PanelState
-
-    static func == (a: Self, b: Self) -> Bool {
-        a.day == b.day && a.now == b.now && a.loaded == b.loaded && a.model === b.model
-    }
-
-    /// "Today · Sat 12"; a named date stays as it is.
-    private var eyebrow: String {
-        let l = CalendarText.circleLabel(dayStartMs: day.startMs)
-        return day.title.contains(l.day) ? day.title : "\(day.title) \u{00B7} \(l.weekday) \(l.day)"
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: NSpace.s) {
-            CardLabel(eyebrow).accessibilityAddTraits(.isHeader)
-                .padding(.horizontal, NSpace.xs)
-            if day.events.isEmpty {
-                Text(verbatim: loaded ? "Nothing today" : "\u{2026}")
-                    .nfont(.body).foregroundStyle(NT.text3)
-                    .padding(.horizontal, NSpace.xs)
-            } else {
-                HairlineRows(day.events, spacing: NSpace.xxs) { e in
-                    EventRow(event: e, nowMs: now, stacked: true) { model.calendarPage = .event(e.key) }
-                }
-            }
-        }
-        .padding(.horizontal, NSpace.s).padding(.vertical, NSpace.m)
-        .frame(maxWidth: .infinity, alignment: .topLeading)
     }
 }
 
@@ -630,9 +557,6 @@ private struct StripFrameReporter: View {
 private struct EventRow: View {
     let event: CalendarEvent
     let nowMs: Int
-    /// Island's half-width day card: the times under the title, not in a
-    /// column of their own.
-    var stacked = false
     let open: () -> Void
 
     var body: some View {
@@ -640,11 +564,7 @@ private struct EventRow: View {
         let running = event.startMs <= nowMs && !ended
         let times = event.allDay ? "All day" : CalendarText.timeRange(startMs: event.startMs, endMs: event.endMs)
         Button(action: open) {
-            if stacked {
-                stackedRow(times: times, ended: ended, running: running)
-            } else {
-                row(times: times, ended: ended, running: running)
-            }
+            row(times: times, ended: ended, running: running)
         }
         .buttonStyle(.plain)
         .help("Show this event")
@@ -669,30 +589,6 @@ private struct EventRow: View {
             Text(verbatim: Format.startsIn(startMs: event.startMs, nowMs: nowMs))
                 .nfont(.caption).monospacedDigit().foregroundStyle(NT.text3).lineLimit(1).fixedSize()
         }
-    }
-
-    private func stackedRow(times: String, ended: Bool, running: Bool) -> some View {
-        let place = CalendarText.place(event)
-        return HStack(spacing: NSpace.s) {
-            Capsule().fill(event.color.map(NT.color) ?? NT.text3)
-                .frame(width: 3, height: 30)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: NSpace.xxs) {
-                VText(event.title).nfont(.emphasis).foregroundStyle(ended ? NT.text2 : NT.text1).lineLimit(1)
-                Text(verbatim: place.isEmpty ? times : "\(times) \u{00B7} \(place)")
-                    .nfont(.caption).monospacedDigit()
-                    .foregroundStyle(running && !event.allDay ? NT.accentText : NT.text3)
-                    .lineLimit(1)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            when(ended: ended, running: running)
-            Image(systemName: "chevron.right").glyph(NGlyph.small).foregroundStyle(NT.text3)
-                .accessibilityHidden(true)
-        }
-        .padding(.horizontal, NSpace.xs)
-        .frame(minHeight: 34)
-        .contentShape(Rectangle())
-        .rowHover(inset: 0)
     }
 
     private func row(times: String, ended: Bool, running: Bool) -> some View {

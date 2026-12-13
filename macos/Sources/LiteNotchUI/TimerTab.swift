@@ -7,61 +7,41 @@ struct TimerTab: View {
     let vm: ViewModel
     @ObservedObject var model: PanelState
 
+    /// The same page in both styles (Sea, 2026-12-12): the mode switch
+    /// top-left, then the mode's page; Island only wraps the blocks in
+    /// cards.
     var body: some View {
-        IslandOr {
-            // Island (D2): the mode switch sits in the tab bar.
+        VStack(spacing: NSpace.m) {
+            TimerHeader(vm: vm, model: model)
             switch model.timerPane {
-            case .focus: focusCards
+            case .focus: focus
             case .meeting: MeetingPane(vm: vm, model: model)
             case .countdown: CountdownPane(t: vm.timer, model: model)
-            }
-        } attached: {
-            VStack(spacing: NSpace.m) {
-                TimerHeader(vm: vm, model: model)
-                switch model.timerPane {
-                case .focus: focus
-                case .meeting: MeetingPane(vm: vm, model: model)
-                case .countdown: CountdownPane(t: vm.timer, model: model)
-                }
             }
         }
     }
 
+    /// The ring on the left; today's counts above the schedule on the
+    /// right. Island: the hairline between them is the gap between two
+    /// cards.
     private var focus: some View {
         HStack(alignment: .top, spacing: NPanel.leadCardGap) {
             PomodoroCard(p: vm.pomodoro, send: model.send)
                 .frame(width: NPanel.leadCardWidth)
-            VStack(alignment: .leading, spacing: NSpace.l) {
-                today
-                Hairline()
-                schedule
-                Spacer(minLength: 0)
-            }
-            .padding(.top, NSpace.s)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-        }
-    }
-
-    /// Island: three cards. The ring and its controls on the left half;
-    /// today's two counts on one card ("Today" heads it, so the captions
-    /// drop the word), and the schedule with Edit.
-    private var focusCards: some View {
-        HStack(spacing: ModuleGrid.gap) {
-            PomodoroCard(p: vm.pomodoro, send: model.send)
-                .frame(width: ModuleGrid.width(2))
-            VStack(spacing: ModuleGrid.gap) {
-                VStack(alignment: .leading, spacing: NSpace.s) {
-                    CardLabel("Today")
-                    HStack(alignment: .top, spacing: NSpace.l) {
-                        stat(
-                            "\(vm.pomodoro.completedToday)",
-                            vm.pomodoro.completedToday == 1 ? "focus session" : "focus sessions",
-                            tomato: true)
-                        stat(Format.duration(secs: vm.pomodoro.focusSecsToday), "focused")
-                    }
+            IslandOr {
+                VStack(spacing: ModuleGrid.gap) {
+                    today.padding(ModuleGrid.pad).module()
+                    schedule.block()
                 }
-                .floatingCard()
-                schedule.floatingCard(alignment: .leading)
+            } attached: {
+                VStack(alignment: .leading, spacing: NSpace.l) {
+                    today
+                    Hairline()
+                    schedule
+                    Spacer(minLength: 0)
+                }
+                .padding(.top, NSpace.s)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
     }
@@ -114,23 +94,36 @@ struct TimerTab: View {
 struct TimerHeader: View {
     let vm: ViewModel
     @ObservedObject var model: PanelState
+    @Environment(\.menuInBar) private var menuInBar
 
     var body: some View {
-        HStack(spacing: NSpace.m) {
-            SegmentedPill(
-                options: [
-                    (TimerPane.focus, "Focus"), (TimerPane.meeting, "Meeting"),
-                    (TimerPane.countdown, "Timer"),
-                ],
-                selection: $model.timerPane, label: "Timer view")
-            Spacer(minLength: 4)
-            if model.timerPane == .meeting
-                && (vm.meeting.runState == .stopped || vm.meeting.runState == .unknown)
-            {
-                MeetingPresets(m: vm.meeting, send: model.send)
+        let presets =
+            model.timerPane == .meeting && (vm.meeting.runState == .stopped || vm.meeting.runState == .unknown)
+        // Island without a notch: the switch is in the tab bar.
+        if !menuInBar || presets {
+            HStack(spacing: NSpace.m) {
+                if !menuInBar {
+                    SegmentedPill(
+                        options: [
+                            (TimerPane.focus, "Focus"), (TimerPane.meeting, "Meeting"),
+                            (TimerPane.countdown, "Timer"),
+                        ],
+                        selection: $model.timerPane, label: "Timer view")
+                }
+                Spacer(minLength: 4)
+                if presets {
+                    IslandOr {
+                        // One pill: bare chips ran over the window behind.
+                        MeetingPresets(m: vm.meeting, send: model.send, inPill: true)
+                            .padding(NSpace.xxs)
+                            .modulePill()
+                    } attached: {
+                        MeetingPresets(m: vm.meeting, send: model.send)
+                    }
+                }
             }
+            .frame(height: NControl.regular)
         }
-        .frame(height: NControl.regular)
     }
 }
 
@@ -241,10 +234,9 @@ struct CountdownPane: View {
 
     var body: some View {
         IslandOr {
-            // Island: the ring and its controls on the left half, the
-            // lengths on a card beside it.
-            HStack(spacing: ModuleGrid.gap) {
-                clock.frame(width: ModuleGrid.width(2))
+            // Island: Attached's ring and lengths, each on a card.
+            HStack(alignment: .top, spacing: NPanel.leadCardGap) {
+                clock.frame(width: NPanel.leadCardWidth)
                 side.floatingCard(padding: NSpace.l)
             }
         } attached: {

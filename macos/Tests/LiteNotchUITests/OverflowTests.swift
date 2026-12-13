@@ -107,6 +107,31 @@ final class OverflowTests: XCTestCase {
         }
     }
 
+    /// Island keeps Attached's pages (Sea, 2026-12-12); with a notch the
+    /// sub-menu row sits on the page too, so the cards must still fit
+    /// under it; without one the row is in the tab bar.
+    func testIslandPagesFitWithTheSubMenuOnThePageOrInTheBar() throws {
+        for name in ["idle", "media", "pomodoro", "calendar"] {
+            let (vm, p) = try panel(name)
+            for inBar in [false, true] {
+                func fits<V: View>(_ v: V, _ what: String) {
+                    let island = v.environment(\.floatingCards, true).environment(\.menuInBar, inBar)
+                    XCTAssertLessThanOrEqual(height(island), room.height, "Island \(what), in bar \(inBar), \(name)")
+                }
+                fits(ClipboardTab(vm: vm, model: p), "Clipboard")
+                fits(CalendarTab(vm: vm, model: p), "Calendar")
+                for pane in TimerPane.allCases {
+                    p.timerPane = pane
+                    fits(TimerTab(vm: vm, model: p), "Timer › \(pane)")
+                }
+                for pane in AgentsPane.allCases {
+                    p.agentsPane = pane
+                    fits(AgentsTab(vm: vm, model: p), "Agents › \(pane)")
+                }
+            }
+        }
+    }
+
     func testEveryCalendarPageFitsThePanel() throws {
         for name in ["calendar", "calendar-detail", "idle"] {
             let (vm, p) = try panel(name) { $0.settings.calendar.enabled = true }

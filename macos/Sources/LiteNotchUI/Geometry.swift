@@ -436,6 +436,11 @@ public struct NotchLayout: Equatable {
     }
 
     public var island: Bool { style == .island }
+    /// Island without a hardware notch: the tab bar's middle is free, so a
+    /// page's sub-menu or search row goes there. With a notch the middle is
+    /// the camera housing and stays empty; the row sits under the tab bar
+    /// (Sea, 2026-12-13). Attached keeps its rows on the page either way.
+    public var menuInBar: Bool { island && !hasNotch }
 
     /// The band the island capsule sits in: the notch, which on those
     /// Macs is as tall as the menu bar, or the menu bar itself.

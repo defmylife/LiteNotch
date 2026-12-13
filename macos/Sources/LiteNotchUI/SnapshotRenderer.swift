@@ -276,11 +276,16 @@ public enum SnapshotRenderer {
                     try add("island-busy-pomodoro-expanded-timer-meeting", island, tab: .timer, timerPane: .meeting, busy: true)
                     try add("island-pomodoro-expanded-timer-meeting", island, tab: .timer, timerPane: .meeting)
                     try add("island-pomodoro-expanded-timer-countdown", island, tab: .timer, timerPane: .countdown)
-                case "media":
-                    try add("island-media-expanded-agents-usage-detail", island, tab: .agents, pane: .usage, levelDown: true)
+                    try add("island-notchless-pomodoro-expanded-timer", island, tab: .timer, notchless: true)
                     try add(
-                        "island-busy-media-expanded-agents-usage-detail", island, tab: .agents, pane: .usage,
-                        levelDown: true, busy: true)
+                        "island-notchless-pomodoro-expanded-timer-meeting", island, tab: .timer, timerPane: .meeting,
+                        notchless: true)
+                case "media":
+                    // Without a notch the sub-menus and the search row are
+                    // in the tab bar's middle (`NotchLayout.menuInBar`).
+                    try add("island-notchless-media-expanded-agents", island, tab: .agents, notchless: true)
+                    try add("island-notchless-media-expanded-agents-usage", island, tab: .agents, pane: .usage, notchless: true)
+                    try add("island-notchless-media-expanded-clipboard", island, tab: .clipboard, notchless: true)
                     try add("island-busy-media-expanded-agents-usage", island, tab: .agents, pane: .usage, busy: true)
                     try add("island-media-expanded-settings-wellness", island, tab: .settings, section: .wellness)
                     try add("island-media-expanded-settings-day", island, tab: .settings, section: .day)
@@ -539,7 +544,6 @@ public enum SnapshotRenderer {
             accessibilityNeeded: accessibilityNeeded)
         model.primary.wellnessAnalytics = wellnessNumbers
         model.primary.wellnessAllNumbers = wellnessNumbers && levelDown
-        model.primary.usageDetail = tab == .agents && levelDown
         let offset = nowMs - Int(Date().timeIntervalSince1970 * 1000)
         // "System" renders dark; light variants set the theme explicitly.
         let scheme: ColorScheme = vm.settings.appearance.theme == .light ? .light : .dark

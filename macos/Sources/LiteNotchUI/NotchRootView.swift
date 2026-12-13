@@ -156,6 +156,7 @@ public struct NotchRootView: View {
                 }
                 .environment(\.panelGlass, glassCards)
                 .environment(\.floatingCards, layout.island)
+                .environment(\.menuInBar, layout.menuInBar)
                 .environment(\.requestKeyboard, { [weak model] on in model?.requestKeyboard(on) })
                 .padding(.top, top)
                 .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.96, anchor: .top)))
@@ -1045,7 +1046,7 @@ struct TabBar: View {
             .padding(3)
             .modulePill()
             Spacer(minLength: NSpace.m)
-            center
+            if model.layout.menuInBar { center }
             Spacer(minLength: NSpace.m)
             HStack(spacing: 2) {
                 keepAwakeButton
@@ -1062,9 +1063,11 @@ struct TabBar: View {
         .onTapGesture { model.stripClicked() }
     }
 
-    /// Island (D2): a page's sub-menu or title sits in the bar between
-    /// the two pills, never on the page: Timer's modes, Sessions/Usage,
-    /// the clipboard search, the wellness numbers' title.
+    /// Island without a notch: a page's sub-menu or title sits in the bar
+    /// between the two pills (Timer's modes, Sessions/Usage, the clipboard
+    /// search, the wellness numbers' title). With a notch that middle is
+    /// the camera, so the page draws them on a row of its own under the
+    /// bar, as Attached does (`menuInBar`).
     @ViewBuilder private var center: some View {
         if let vm = model.view {
             switch model.tab {

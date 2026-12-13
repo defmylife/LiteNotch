@@ -46,6 +46,7 @@ enum ModuleGrid {
 private struct PanelGlassKey: EnvironmentKey { static let defaultValue = false }
 private struct InModuleKey: EnvironmentKey { static let defaultValue = false }
 private struct FloatingCardsKey: EnvironmentKey { static let defaultValue = false }
+private struct MenuInBarKey: EnvironmentKey { static let defaultValue = false }
 
 extension EnvironmentValues {
     /// The open panel draws its cards as Liquid Glass (Glass chosen and
@@ -60,6 +61,14 @@ extension EnvironmentValues {
     var floatingCards: Bool {
         get { self[FloatingCardsKey.self] }
         set { self[FloatingCardsKey.self] = newValue }
+    }
+    /// A page's sub-menu (Sessions | Usage, Focus | Meeting | Timer) and
+    /// the clipboard's search row sit in the middle of the tab bar, not on
+    /// the page: Island on a screen without a notch only
+    /// (`NotchLayout.menuInBar`). With a notch that middle is the camera.
+    var menuInBar: Bool {
+        get { self[MenuInBarKey.self] }
+        set { self[MenuInBarKey.self] = newValue }
     }
     /// Inside a floating card: a card here is a plain fill.
     var inModule: Bool {

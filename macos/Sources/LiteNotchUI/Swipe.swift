@@ -133,14 +133,10 @@ extension PanelState {
     }
 
     /// Island: the up/down swipe on a page with one level below it (the
-    /// wellness numbers, Agents › Usage). False when the page has none.
+    /// wellness numbers). False when the page has none.
     func levelSwipe(forward: Bool) -> Bool {
         if tab == .home && wellnessAnalytics {
             wellnessAllNumbers = forward
-            return true
-        }
-        if tab == .agents && agentsPane == .usage {
-            usageDetail = forward
             return true
         }
         return false
@@ -152,10 +148,6 @@ extension PanelState {
     public func detailBack() -> Bool {
         if tab == .home && wellnessAllNumbers {
             wellnessAllNumbers = false
-            return true
-        }
-        if tab == .agents && usageDetail {
-            usageDetail = false
             return true
         }
         if tab == .home && wellnessAnalytics {

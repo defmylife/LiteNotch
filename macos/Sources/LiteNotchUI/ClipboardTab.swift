@@ -18,6 +18,7 @@ struct ClipboardTab: View {
     /// The row ↑ ↓ point at; only with `afterCopy`.
     @State private var selection = 0
     @FocusState private var focused: Bool
+    @Environment(\.menuInBar) private var menuInBar
 
     private var items: [ClipView] { vm.clipboard.items }
     private var hasUnpinned: Bool { Self.hasUnpinned(vm) }
@@ -34,18 +35,16 @@ struct ClipboardTab: View {
             ClipPreview(item: item, source: source, copy: { copy(item) }, close: { model.clipPreview = nil })
                 .block()
         } else {
-            // Island: the search, the eyedropper and Clear are in the tab
-            // bar (`ClipboardSearchBar`); the page is one list card.
-            IslandOr {
-                islandList
-            } attached: {
-                list
-            }
+            // The same page in both styles (Sea, 2026-12-12): the search
+            // row, then the colours and the clips. Island: each control a
+            // small card, the colours and clips one list card; without a
+            // notch the search row is in the tab bar (`ClipboardSearchBar`).
+            list
         }
     }
 
-    /// Island (D2): one list card. The picked colours are its first row,
-    /// the clips hairline rows under it.
+    /// Island: one list card. The picked colours are its first row, the
+    /// clips hairline rows under it.
     private var islandList: some View {
         let colors = Array(vm.colors.compactMap(ColorMath.normalize).prefix(8))
         return VStack(alignment: .leading, spacing: 0) {
@@ -108,33 +107,40 @@ struct ClipboardTab: View {
 
     private var list: some View {
         VStack(spacing: NSpace.m) {
-            HStack(spacing: NSpace.m) {
-                searchField
-                IconButton(
-                    symbol: "eyedropper", label: "Pick a colour from the screen", size: NGlyph.regular, frame: 30,
-                    help: "Pick a colour from anywhere on the screen and copy it as #RRGGBB"
-                ) { model.pickColor() }
-                TextPill(title: "Clear history", tint: hasUnpinned ? NT.text2 : NT.text3, height: 30) {
-                    model.ask(DeleteConfirm(DeleteText.clipboard(count: clearCount)) { model.send(.clipClear) })
-                }
-                .disabled(!hasUnpinned)
-                .help("Remove everything except pinned items, and the picked colours")
-            }
-            swatches
-            if items.isEmpty {
-                empty
-            } else {
-                NotchScroll {
-                    let now = nowMs(Date(), offset: offset)
-                    ForEach(Array(items.enumerated()), id: \.element.id) { idx, item in
-                        row(item, now: now)
-                        if idx < items.count - 1 { Hairline().padding(.horizontal, NSpace.s) }
+            if !menuInBar {
+                HStack(spacing: NSpace.m) {
+                    searchField
+                    IconButton(
+                        symbol: "eyedropper", label: "Pick a colour from the screen", size: NGlyph.regular, frame: 30,
+                        help: "Pick a colour from anywhere on the screen and copy it as #RRGGBB"
+                    ) { model.pickColor() }
+                    .modifier(IslandPill())
+                    TextPill(title: "Clear history", tint: hasUnpinned ? NT.text2 : NT.text3, height: 30) {
+                        model.ask(DeleteConfirm(DeleteText.clipboard(count: clearCount)) { model.send(.clipClear) })
                     }
-                    .padding(.horizontal, NSpace.s)
+                    .disabled(!hasUnpinned)
+                    .help("Remove everything except pinned items, and the picked colours")
                 }
-                // Rows reach 6 pt past the column so their hover fill has
-                // room while the text stays aligned with the search field.
-                .padding(.horizontal, -6)
+            }
+            IslandOr {
+                islandList
+            } attached: {
+                swatches
+                if items.isEmpty {
+                    empty
+                } else {
+                    NotchScroll {
+                        let now = nowMs(Date(), offset: offset)
+                        ForEach(Array(items.enumerated()), id: \.element.id) { idx, item in
+                            row(item, now: now)
+                            if idx < items.count - 1 { Hairline().padding(.horizontal, NSpace.s) }
+                        }
+                        .padding(.horizontal, NSpace.s)
+                    }
+                    // Rows reach 6 pt past the column so their hover fill has
+                    // room while the text stays aligned with the search field.
+                    .padding(.horizontal, -6)
+                }
             }
         }
         .onAppear {
@@ -182,7 +188,7 @@ struct ClipboardTab: View {
         }
         .padding(.horizontal, NSpace.m)
         .frame(height: 30)
-        .background(NT.fill, in: RoundedRectangle(cornerRadius: NT.radiusControl, style: .continuous))
+        .modifier(SearchSurface())
     }
 
     /// Colours picked from the screen; a click copies one again.
@@ -379,10 +385,11 @@ public enum ClipActions: Equatable {
     }
 }
 
-/// Island (D2): the clipboard's search pill in the tab bar: the search
-/// field, then the eyedropper and Clear history. The page under it is the
-/// list (`ClipboardTab`); ↑ ↓ Return belong to the ⇧⌘V window only, which
-/// keeps its own field (it is not Island).
+/// Island without a notch: the clipboard's search row in the tab bar's
+/// middle (`NotchLayout.menuInBar`): the search field, then the eyedropper
+/// and Clear history. The page under it is the list (`ClipboardTab`);
+/// ↑ ↓ Return belong to the ⇧⌘V window only, which keeps its own field.
+/// With a notch the page draws the row itself.
 struct ClipboardSearchBar: View {
     let vm: ViewModel
     @ObservedObject var model: PanelState
@@ -457,5 +464,29 @@ struct ClipboardSearchBar: View {
         let work = DispatchWorkItem { model.send(.clipQuery(q)) }
         queryWork = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.15, execute: work)
+    }
+}
+
+/// The search field's surface: the filled box in Attached, a floating pill
+/// in Island.
+private struct SearchSurface: ViewModifier {
+    func body(content: Content) -> some View {
+        IslandOr {
+            content.modulePill()
+        } attached: {
+            content.background(NT.fill, in: RoundedRectangle(cornerRadius: NT.radiusControl, style: .continuous))
+        }
+    }
+}
+
+/// Island: a bare control (the eyedropper) as a small floating card of its
+/// own. Attached: unchanged.
+private struct IslandPill: ViewModifier {
+    func body(content: Content) -> some View {
+        IslandOr {
+            content.modulePill()
+        } attached: {
+            content
+        }
     }
 }

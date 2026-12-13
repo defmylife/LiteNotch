@@ -565,7 +565,6 @@ public final class AppModel: ObservableObject {
         p.tab = tab
         p.settingsSection = section
         p.agentsPane = pane
-        p.usageDetail = false
         p.wellnessAllNumbers = false
         p.timerPane = timerPane
         p.clipPreview = clipPreview
@@ -613,9 +612,6 @@ public final class PanelState: ObservableObject {
     /// Island: the wellness numbers' "All 7 numbers" page, one level below
     /// them (a swipe down or the link), until the panel closes.
     @Published public var wellnessAllNumbers = false
-    /// Island: Agents › Usage's "By model and project" page, one level
-    /// below the week card (a swipe down or the link).
-    @Published public var usageDetail = false
     /// The delete question over the panel (D10); closing the panel cancels it.
     @Published public var deleteConfirm: DeleteConfirm?
     /// Asks where to save an export; the real one is `SavePanel.ask`, tests
@@ -1020,7 +1016,6 @@ public final class PanelState: ObservableObject {
             homeCardHeld = nil
             wellnessAnalytics = false
             wellnessAllNumbers = false
-            usageDetail = false
             deleteConfirm = nil
             // An unsaved Calendar form is dropped: a later hover must not
             // land on it with a field ready to take the keyboard.

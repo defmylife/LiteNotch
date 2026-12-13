@@ -164,6 +164,17 @@ enum Bench {
                     // A tab to show once open (preview renders), over the
                     // landing rule's pick.
                     if let t = env["LITENOTCH_BENCH_TAB"].flatMap(Tab.init(rawValue:)) { model.primary.tab = t }
+                    // A tab's sub-page (Agents › Usage, Timer › Meeting).
+                    if let pane = env["LITENOTCH_BENCH_PANE"] {
+                        if let a = AgentsPane(rawValue: pane) { model.primary.agentsPane = a }
+                        if let t = TimerPane(rawValue: pane) { model.primary.timerPane = t }
+                    }
+                    // Lay the panel out as beside a hardware notch on a Mac
+                    // without one (live renders of the notch case).
+                    if env["LITENOTCH_BENCH_NOTCH"] == "1" {
+                        model.primary.hasNotch = true
+                        model.primary.notch = CGSize(width: 185, height: 32)
+                    }
                 }
             }
         }

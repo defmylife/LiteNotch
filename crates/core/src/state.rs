@@ -1247,7 +1247,16 @@ impl Core {
             Input::Clamshell {
                 closed,
                 external_display,
-            } => self.clamshell(closed, external_display, &mut fx),
+            } => {
+                if !closed && self.lid_shut {
+                    let effects = self.caffeine.lid_opened(now);
+                    self.caffeine_effects(effects, now, &mut fx);
+                }
+                self.clamshell(closed, external_display, &mut fx);
+                if self.lid_shut {
+                    self.caffeine.lid_closed(now);
+                }
+            }
             Input::UtcOffset(secs) => self.set_utc_offset(secs),
             Input::HooksInstalled(state) => self.hooks_installed = state,
             Input::OtherCopies { found, missing } => {
@@ -1262,7 +1271,11 @@ impl Core {
             }
             Input::OwnNotify(input) => self.post(input, now),
             Input::UpdateChecked(answer) => self.update_checked(answer, now),
-            Input::InputIdle { secs } => self.input_idle(secs, now),
+            Input::InputIdle { secs } => {
+                let effects = self.caffeine.on_idle(secs, now);
+                self.caffeine_effects(effects, now, &mut fx);
+                self.input_idle(secs, now);
+            }
             Input::Tick => {}
         }
         self.settle(now, &mut fx);
@@ -5213,11 +5226,16 @@ mod tests {
                 .all(|e| *e != Effect::SetAssertion(AwakeMode::Display)),
             "{fx:?}"
         );
-        // Opening it brings the display assertion back.
+        // Opening it brings the display assertion back and restarts the cap.
         assert_eq!(
             shut(&mut c, false, false),
-            vec![Effect::SetAssertion(AwakeMode::Display)]
+            vec![
+                Effect::DisableLid,
+                Effect::EnableLid,
+                Effect::SetAssertion(AwakeMode::Display)
+            ]
         );
+
         // With a monitor attached the display stays on (clamshell mode).
         assert!(shut(&mut c, true, true).is_empty());
     }
@@ -5246,6 +5264,83 @@ mod tests {
         assert!(c
             .apply(Input::Slept { gap_ms: 3_600_000 }, T0 + 7_200_000)
             .is_empty());
+    }
+
+    /// Reported: lid mode ended 12 h after it was turned on, though the lid
+    /// had been opened and used since, so the next close slept the Mac. The
+    /// limit counts while the lid is shut or nobody uses the Mac.
+    #[test]
+    fn the_lid_limit_counts_only_with_the_lid_shut_or_nobody_at_the_mac() {
+        let mut c = core();
+        start_lid(&mut c, T0);
+        c.apply(Input::LidResult { ok: true }, T0);
+        let shut = || Input::Clamshell {
+            closed: true,
+            external_display: false,
+        };
+        let open = || Input::Clamshell {
+            closed: false,
+            external_display: false,
+        };
+        let h = 3_600_000;
+        // Open and used: each hourly check restarts the count and the helper.
+        for n in 1..=20 {
+            assert!(!c
+                .apply(Input::Tick, T0 + n * h)
+                .contains(&Effect::DisableLid));
+            assert!(c.wants_idle(), "hour {n}");
+            let fx = c.apply(Input::InputIdle { secs: 60 }, T0 + n * h);
+            assert!(fx.contains(&Effect::EnableLid), "{fx:?}");
+            assert!(!c.wants_idle());
+        }
+        // Shut: a fresh 12 h from the close.
+        c.apply(shut(), T0 + 20 * h);
+        assert!(!c
+            .apply(Input::Tick, T0 + 32 * h - 1)
+            .contains(&Effect::DisableLid));
+        assert!(!c.wants_idle(), "no checks while shut");
+        // Opened again: the count restarts and the helper with it.
+        let fx = c.apply(open(), T0 + 31 * h);
+        assert!(
+            fx.contains(&Effect::DisableLid) && fx.contains(&Effect::EnableLid),
+            "{fx:?}"
+        );
+        c.apply(Input::LidResult { ok: true }, T0 + 31 * h);
+        // Then nobody there (screen asleep): checks find no use, 12 h ends it.
+        for n in 32..43 {
+            c.apply(Input::Tick, T0 + n * h);
+            assert!(c
+                .apply(Input::InputIdle { secs: 99_999 }, T0 + n * h)
+                .is_empty());
+        }
+        let fx = c.apply(Input::Tick, T0 + 43 * h);
+        assert!(fx.contains(&Effect::DisableLid), "{fx:?}");
+    }
+
+    #[test]
+    fn the_lid_limit_follows_the_setting() {
+        let mut c = core();
+        let mut s = c.settings().clone();
+        s.caffeine.lid_limit_hours = 4;
+        cmd(
+            &mut c,
+            Command::SetSettings {
+                settings: Box::new(s),
+            },
+            T0,
+        );
+        start_lid(&mut c, T0);
+        c.apply(Input::LidResult { ok: true }, T0);
+        c.apply(
+            Input::Clamshell {
+                closed: true,
+                external_display: false,
+            },
+            T0,
+        );
+        assert!(c
+            .apply(Input::Tick, T0 + 4 * 3_600_000)
+            .contains(&Effect::DisableLid));
     }
 
     #[test]

@@ -924,12 +924,27 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   restores sleep and exits when the pipe closes (LiteNotch quit or crashed:
   at once), when the LiteNotch process (pid + start time) is gone (checked
   every 30 s, for the case of something else holding the pipe), after
-  12 h 10 min in one stretch with sleep disabled (measured on the shell's
+  25 h 10 min in one stretch with sleep disabled (measured on the shell's
   clock from the last off-to-on change, so repeating `1` does not stretch
   it), or when it reads anything but `0` or `1`. It opens the pipe before
   it first sets the flag, so a failure there changes nothing. The core
-  ends the mode itself after 12 h (`caffeine::LID_MAX_HOURS`) with a
-  notification, so in normal use the helper's cap never fires and the
+  ends the mode itself after `caffeine.lid_limit_hours` (Settings ›
+  Keep awake › Lid mode ends after: 4, 8, 12 default, 24 h; core keeps
+  1 to `LID_MAX_HOURS` = 24) with the lid shut or nobody at the Mac, with a
+  notification. The count starts over when the lid closes or opens, and
+  while it is open an hourly check (`Caffeine::on_idle`, the same one idle
+  reading as the break check, through `Core::wants_idle`) restarts it from
+  the last keyboard or mouse use if that was within the hour; with nobody
+  there (screen asleep) it runs on. Opening and each successful check send
+  the helper `0` then `1`, which restarts its backstop (repeating `1` alone
+  still does not); closing does not, since off then on with the lid shut
+  could let the Mac sleep in between, so the core also ends the mode 25 h
+  after the helper's last restart (`HELPER_SPAN_MS`), before the helper's
+  25 h 10 min (`MAX_MINUTES`). "Never" is not offered: the helper needs a
+  fixed cap, set once per password. Reported Dec 2026: the cap was 12 h
+  from turning the mode on, so a day of opening and closing the lid ended
+  it and the next close slept the Mac. Only with no external display
+  (otherwise the lid is never counted as shut). Unit-tested, not yet seen with a real lid. In normal use the helper's cap never fires and the
   helper stays for the next enable. If the helper is gone anyway, two
   things notice: closing the lid (the runtime checks the flag once, then
   `Input::LidLost` ends the mode with a notification), and the next enable
@@ -1184,6 +1199,7 @@ alone and only that result counts. `--serial` runs them one at a time:
 | body | the panel open on Home showing the water and stretch gauges (wave animating) | ≤ 1.5 % | ≤ 40 MB |
 | bodyclosed | the closed notch showing the water gauge (redrawn once per percent) | ≤ 1.0 % | ≤ 30 MB |
 | dayover | the closed notch on day progress after the day ended (every icon change past; `ChangeSchedule` hands SwiftUI only times to come, `.explicit` with past ones redrew nonstop) | ≤ 1.0 % | ≤ 30 MB |
+| tabs (by name only, not in CI) | the panel open, changing to the next tab every second (the page slide and the tab bar's pill running all the time; `LITENOTCH_BENCH_TABS`). Dec 2026, alone: main's fade 6.1–6.6 %; the slide via `.push` on `NMotion.base` 21 %, on `NMotion.fast` 8.3 %; `TabPush` (offset in `visualEffect`, `fast`) 5.8 %. The pill alone costs nothing measurable. Often measures a panel that is not open (~0.3 %, 21–26 MB), so it is left out of the default list and `--check`; read only the runs with ~30 MB | ≤ 10.0 % | ≤ 40 MB |
 | closedglass | the closed notch drawn with glass (Island, Match theme, light) and a countdown; needs a display without a notch | ≤ 1.0 % | ≤ 30 MB |
 
 Bundle ≤ 15 MB (measured on `dist/LiteNotch.app`); Rust line coverage ≥ 90 %;

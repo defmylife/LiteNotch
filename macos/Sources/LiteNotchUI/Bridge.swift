@@ -732,8 +732,16 @@ public final class PanelState: ObservableObject {
 
     // MARK: Navigation
 
-    public func selectTab(_ t: Tab) {
+    /// Which way the last tab change went, for its slide.
+    @Published public var tabForward = true
+
+    /// `forward`: the slide's direction; by default the bar's order (a
+    /// swipe passes its own, so Settings → Home still slides on).
+    public func selectTab(_ t: Tab, forward: Bool? = nil) {
         guard t != tab else { return }
+        let tabs = swipeTabs
+        let fwd = forward ?? ((tabs.firstIndex(of: t) ?? 0) > (tabs.firstIndex(of: tab) ?? 0))
+        tabForward = fwd
         tab = t
         clipPreview = nil
         send(.tabOpened(t))

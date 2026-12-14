@@ -563,7 +563,7 @@
     }
   ],
   "update": {
-    "current": "0.2.11-beta",
+    "current": "0.2.12-beta",
     "status": "idle",
     "latest": null,
     "url": null,
@@ -621,7 +621,8 @@
     "caffeine": {
       "default_mode": "display",
       "battery_floor_pct": 10,
-      "lid_closed": true
+      "lid_closed": true,
+      "lid_limit_hours": 12
     },
     "agent": {
       "enabled": true,

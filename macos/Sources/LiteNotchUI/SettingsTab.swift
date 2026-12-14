@@ -704,6 +704,17 @@ struct SettingsTab: View {
         if c.lid == .pending {
             WarningText(text: lidCaption(c)).nfont(.caption)
         }
+        if draft.caffeine.lidClosed {
+            row(
+                "Lid mode ends after",
+                caption: "With the lid closed, or with nobody using the Mac. Opening the lid or typing starts it over."
+            ) {
+                SegmentedPill(
+                    options: SettingsLimits.lidLimitHours.map { ($0, "\($0)h") },
+                    selection: $draft.caffeine.lidLimitHours,
+                    label: "Lid mode limit", height: NControl.small)
+            }
+        }
         if let g = c.guardText, !g.isEmpty {
             VText(g).nfont(.caption).foregroundStyle(NT.text2).lineLimit(2)
                 .fixedSize(horizontal: false, vertical: true)

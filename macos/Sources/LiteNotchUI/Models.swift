@@ -371,12 +371,15 @@ public struct CaffeineConfig: Codable, Equatable {
     public var batteryFloorPct: Int
     /// Keep awake with the lid closed: saved, and applied whenever keep awake is turned on.
     public var lidClosed: Bool
+    /// Closed-lid mode ends after this many hours with the lid shut or nobody at the Mac.
+    public var lidLimitHours: Int
 
     public func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
         if defaultMode != .unknown { try c.encode(defaultMode, forKey: .defaultMode) }
         try c.encode(batteryFloorPct, forKey: .batteryFloorPct)
         try c.encode(lidClosed, forKey: .lidClosed)
+        try c.encode(lidLimitHours, forKey: .lidLimitHours)
     }
 }
 

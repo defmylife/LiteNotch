@@ -885,7 +885,7 @@ struct ExpandedView: View {
                         }
                     }
                     .id(model.tab)
-                    .transition(.opacity)
+                    .transition(TabPush.transition(model))
                     .padding(.horizontal, ear + 14)
                     .padding(.top, NSpace.m)
                     .padding(.bottom, NPanel.bottomInset)
@@ -895,7 +895,31 @@ struct ExpandedView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .clipped()
         .animation(NMotion.fast, value: model.tab)
+    }
+}
+
+/// The tab change: the new page pushes in from the side of the bar it is
+/// on and the old one leaves the other way. The direction is read from
+/// `PanelState.tabForward` while the transition runs, not when the old page
+/// was last drawn, so it is right on the first change after a reversal.
+struct TabPush: ViewModifier {
+    /// -1 leaving, 0 shown, +1 arriving.
+    let side: CGFloat
+    let model: PanelState
+
+    func body(content: Content) -> some View {
+        let sign: CGFloat = model.tabForward ? 1 : -1
+        content
+            .visualEffect { c, proxy in c.offset(x: side * sign * proxy.size.width) }
+            .opacity(side == 0 ? 1 : 0.6)
+    }
+
+    static func transition(_ model: PanelState) -> AnyTransition {
+        .asymmetric(
+            insertion: .modifier(active: TabPush(side: 1, model: model), identity: TabPush(side: 0, model: model)),
+            removal: .modifier(active: TabPush(side: -1, model: model), identity: TabPush(side: 0, model: model)))
     }
 }
 
@@ -948,6 +972,8 @@ extension Tab {
 struct TabBar: View {
     @ObservedObject var model: PanelState
     let ear: CGFloat
+    /// The selected tab's pill slides from tab to tab.
+    @Namespace private var pill
 
     static let left: [Tab] = [.home, .music, .timer, .clipboard, .agents]
     static func right(calendar: Bool) -> [Tab] { calendar ? [.calendar, .inbox, .settings] : [.inbox, .settings] }
@@ -1018,7 +1044,11 @@ struct TabBar: View {
             Image(systemName: t.symbol).glyph(NGlyph.regular)
                 .foregroundStyle(selected ? NT.text1 : NT.text3)
                 .frame(width: 30, height: 24)
-                .background(selected ? NT.fillHi : Color.clear, in: Capsule())
+                .background {
+                    if selected {
+                        Capsule().fill(NT.fillHi).matchedGeometryEffect(id: "pill", in: pill)
+                    }
+                }
                 .overlay(alignment: .topTrailing) {
                     if count > 0 {
                         Text(verbatim: count > 9 ? "9+" : "\(count)")

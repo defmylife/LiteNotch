@@ -677,7 +677,8 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   active appearance, normally the key one; keeping the panel key while
   open took the keyboard from the user's app (tried, dropped), so
   `NotchPanel` overrides the private `_hasActiveAppearance` to claim it
-  always (same pixels as a key window on macOS 27.2; a rename would only
+  while open or showing a toast, never for the closed notch (Sea,
+  2026-12-14) (same pixels as a key window on macOS 27.2; a rename would only
   bring back the grey frost), its
   `appearance` follows the theme (glass reads the window's, not
   SwiftUI's), and the delete question sits above the

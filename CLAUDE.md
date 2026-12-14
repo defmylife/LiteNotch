@@ -49,6 +49,12 @@ peeks, `origin/main` vs the working tree; `--refs`, `--only`, `--layouts`,
 `--dot`, `--crop`). It runs `LiteNotchSnapshot --samples`
 (`SampleRenderer`) in a worktree per ref. The project skill `.claude/skills/sample-sheet` says
 which flags fit which request; extend the script rather than rewriting it.
+The open panel as the real app draws it (Liquid Glass, active look, what
+sits over what; snapshots draw none of these), every look and any tab:
+`scripts/live-capture.py --out <dir>` (skill `.claude/skills/live-capture`).
+It warns first, waits for keyboard and mouse to be still and retakes
+shots taken while they moved (Sea, 2026-12-13: a touch mid-run made odd
+shots), and reopens the user's own LiteNotch after.
 `crates/cli/tests/e2e.rs` runs the real CLI binary over the real socket
 against the real runtime (a do-nothing `Ports`; the shell's clicks sent as
 `Runtime::send` commands); `cli.rs` tests the CLI against a scripted server.
@@ -639,7 +645,7 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   `appearance` follows the theme (glass reads the window's, not
   SwiftUI's), and the delete question sits above the
   `GlassEffectContainer`, which composites glass over every other view
-  inside it. Checked with live captures (`LITENOTCH_BENCH_TAB`), not
+  inside it. Checked with live captures (`scripts/live-capture.py`), not
   snapshots, which never draw glass.
   While an approval is waiting the panel is drawn Solid even with Glass
   chosen: its text is contrast-tested against the solid colour only.

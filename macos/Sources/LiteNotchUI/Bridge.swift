@@ -641,6 +641,8 @@ public final class PanelState: ObservableObject {
     /// False when `notch` is only the stand-in on a screen without one. With
     /// a real notch the closed shape stays black whatever `closed_notch` says.
     @Published public var hasNotch = true
+    /// This display shows a full-screen app and "Shrink in full screen" is on.
+    @Published public var fullScreen = false
     /// Height of this screen's menu bar; 0 when hidden or unknown.
     @Published public var menuBarHeight: CGFloat = 0
 
@@ -705,7 +707,7 @@ public final class PanelState: ObservableObject {
         let shrunk =
             mode == .closed
             && NotchLayout.shrinks(
-                view?.settings.appearance.shrink ?? .off,
+                fullScreen && !hasNotch ? .always : view?.settings.appearance.shrink ?? .off,
                 content: ClosedContent(view: view),
                 peek: view?.compact.peek != nil, hasNotch: hasNotch)
         return NotchLayout(

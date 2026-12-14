@@ -16,13 +16,21 @@ final class NotchPanel: NSPanel {
         backgroundColor = .clear
         hasShadow = false
         level = NSWindow.Level(rawValue: NSWindow.Level.mainMenu.rawValue + 3)
-        collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle]
+        collectionBehavior = Self.behavior
         isMovable = false
         isReleasedWhenClosed = false
         hidesOnDeactivate = false
         animationBehavior = .none
         titleVisibility = .hidden
     }
+
+    /// `.transient`: macOS hides it in Mission Control (it covered the Spaces
+    /// bar; `.stationary` kept it on top there). Dropping `.fullScreenAuxiliary`
+    /// does not keep a non-activating panel out of full-screen apps; "Shrink
+    /// in full screen" finds them with `FullScreenSpaces` instead.
+    static let behavior: NSWindow.CollectionBehavior = [
+        .canJoinAllSpaces, .transient, .fullScreenAuxiliary, .ignoresCycle,
+    ]
 
     override var canBecomeKey: Bool { allowsKey }
     override var canBecomeMain: Bool { false }
@@ -80,6 +88,7 @@ public final class NotchPanelController {
     private let model: AppModel
     private var entries: [CGDirectDisplayID: PanelEntry] = [:]
     private var observers: [NSObjectProtocol] = []
+    private var spaceObserver: NSObjectProtocol?
     private var cancellables: Set<AnyCancellable> = []
     private var outsideClicks: Any?
     private var insideClicks: Any?
@@ -92,6 +101,7 @@ public final class NotchPanelController {
 
     deinit {
         observers.forEach { NotificationCenter.default.removeObserver($0) }
+        if let spaceObserver { NSWorkspace.shared.notificationCenter.removeObserver(spaceObserver) }
         if let outsideClicks { NSEvent.removeMonitor(outsideClicks) }
         if let insideClicks { NSEvent.removeMonitor(insideClicks) }
         if let scrolls { NSEvent.removeMonitor(scrolls) }
@@ -154,11 +164,23 @@ public final class NotchPanelController {
                 forName: NSApplication.didChangeScreenParametersNotification,
                 object: nil, queue: .main
             ) { [weak self] _ in self?.rebuild() })
+        // Entering or leaving a full-screen app is a Space change. Only the
+        // shrink is updated: re-placing the panels there could read a menu
+        // bar of 0 in a full-screen Space.
+        spaceObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main
+        ) { [weak self] _ in self?.updateFullScreen() }
         model.$view
             .map { $0?.settings.general.allScreens ?? false }
             .removeDuplicates()
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.rebuild() }
+            .store(in: &cancellables)
+        model.$view
+            .map { $0?.settings.general.shrinkFullScreen ?? false }
+            .removeDuplicates()
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.updateFullScreen() }
             .store(in: &cancellables)
     }
 
@@ -172,6 +194,12 @@ public final class NotchPanelController {
         guard let first = chooseScreen() else { return [] }
         guard allScreens else { return [first] }
         return [first] + NSScreen.screens.filter { $0 != first }
+    }
+
+    /// The display's UUID as `CGSCopyManagedDisplaySpaces` names it.
+    private static func displayUUID(_ id: CGDirectDisplayID) -> String? {
+        guard let uuid = CGDisplayCreateUUIDFromDisplayID(id)?.takeRetainedValue() else { return nil }
+        return CFUUIDCreateString(nil, uuid) as String?
     }
 
     private static func displayID(_ s: NSScreen) -> CGDirectDisplayID? {
@@ -206,6 +234,20 @@ public final class NotchPanelController {
         for (id, e) in entries where !keep.contains(id) {
             remove(e)
             entries[id] = nil
+        }
+        updateFullScreen()
+    }
+
+    /// Shrinks the notch on each display without one whose current Space is
+    /// a full-screen app, while "Shrink in full screen" is on. The private
+    /// Spaces list is read only then.
+    private func updateFullScreen() {
+        let on = model.view?.settings.general.shrinkFullScreen ?? false
+        let fullScreen = on ? FullScreenSpaces.current() : []
+        for (id, e) in entries {
+            // Only without a notch; beside one the notch stays as it is.
+            let shrink = !e.state.hasNotch && FullScreenSpaces.covers(fullScreen, displayUUID: Self.displayUUID(id))
+            if e.state.fullScreen != shrink { e.state.fullScreen = shrink }
         }
     }
 

@@ -65,9 +65,10 @@ public struct NotchRootView: View {
             // With Liquid Glass chosen (and drawable) the open panel is glass and
             // the closed fill fades out under it. Not while an approval waits:
             // its text is contrast-tested against the solid colour only.
-            // Without a camera housing and with "Match theme", the closed notch
-            // and the toast are glass as well (`closedDrawsGlass`), and the
-            // glass stays through opening and closing instead of fading out.
+            // Without a camera housing the closed notch and the toast are glass
+            // as well (`closedDrawsGlass`), in the closed scheme (dark glass
+            // with "Always dark"), and the glass stays through opening and
+            // closing instead of fading out.
             let approvalPending = !(model.view?.agents.pending.isEmpty ?? true)
             let glassClosed = appearance.closedDrawsGlass(
                 hardwareNotch: model.hasNotch,
@@ -77,7 +78,9 @@ public struct NotchRootView: View {
                 shape.fill(appearance.closedFollowsTheme(hardwareNotch: model.hasNotch) ? NT.panel : Color.black)
                     .opacity(mode == .expanded || glassClosed ? 0 : 1)
                 if mode == .expanded || glassClosed {
-                    PanelFill(shape: shape, glass: true).transition(.opacity)
+                    PanelFill(shape: shape, glass: true)
+                        .environment(\.colorScheme, mode == .expanded ? scheme : closedScheme)
+                        .transition(.opacity)
                 }
             } else {
                 shape.fill(mode == .expanded || appearance.closedFollowsTheme(hardwareNotch: model.hasNotch) ? NT.panel : Color.black)

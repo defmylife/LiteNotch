@@ -122,18 +122,21 @@ public struct GeneralSettings: Codable, Equatable {
     public var usageAlerts: Bool
     /// One notch per display instead of only the built-in (or main) one.
     public var allScreens: Bool
+    /// Without a notch, shrink to the thin strip while an app is full screen.
+    public var shrinkFullScreen: Bool
     /// Look for a newer version at start and once a day (contacts GitHub).
     public var checkUpdates: Bool
 }
 
 extension GeneralSettings {
-    // `all_screens` is newer than the rest.
+    // `all_screens` and `shrink_full_screen` are newer than the rest.
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         persistClipboard = try c.decode(Bool.self, forKey: .persistClipboard)
         hoverToExpand = try c.decode(Bool.self, forKey: .hoverToExpand)
         usageAlerts = try c.decode(Bool.self, forKey: .usageAlerts)
         allScreens = (try? c.decodeIfPresent(Bool.self, forKey: .allScreens)) ?? false
+        shrinkFullScreen = (try? c.decodeIfPresent(Bool.self, forKey: .shrinkFullScreen)) ?? false
         checkUpdates = (try? c.decodeIfPresent(Bool.self, forKey: .checkUpdates)) ?? false
     }
 }

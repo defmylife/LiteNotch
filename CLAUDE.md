@@ -361,6 +361,32 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   bar by 8 pt hid its middle (`islandToastLift`, removed).
   Checked with `scripts/sample-sheet.py --only banner --crop 220` and
   `LiteNotchUITests`; not yet seen in the running app.
+  In Mission Control the panel is hidden by macOS (`.transient` in
+  `NotchPanel`, Dec 2026); with `.stationary` it stayed on top of the
+  Spaces bar. Shrinking it there instead was dropped: there is no public
+  way to know Mission Control is open (only the Dock's private
+  Accessibility notifications, or polling). Seen in the running app.
+  Settings › General › Shrink in full screen (`general.shrink_full_screen`,
+  off by default, offered only without a hardware notch): while a display
+  without a notch shows a full-screen app, a video or a full-screen
+  terminal alike, its closed notch shrinks as Shrink Always does (the
+  120 x 8 pt strip; peeks, banners and approvals still show), through
+  `PanelState.fullScreen`. A display with a notch is never affected: there
+  the notch already sits in the black band a full-screen app leaves.
+  `FullScreenSpaces` reads that from the private `CGSCopyManagedDisplaySpaces`
+  (see Private and undocumented APIs) only while the setting is on: on every
+  Space change (`activeSpaceDidChangeNotification`, which updates only the
+  shrink, `updateFullScreen`, since re-placing the panels inside a
+  full-screen Space could read a menu bar of 0) and at the end of
+  `rebuild`, never on a timer.
+  Tried first and dropped (Dec 2026): hiding the panel in full screen (the
+  user wanted it findable, and left alone beside a notch). Dropping
+  `.fullScreenAuxiliary` did nothing either: macOS still draws a
+  non-activating panel over full-screen apps. Comparing other apps' window
+  sizes with the screen (the public way) was not used: beside a notch a
+  full-screen window sits below the camera band, and an auto-hidden menu
+  bar fools it. Seen in the running app on a Mac without a notch (Dec
+  2026): the shrink in a full-screen browser video, and leaving it.
   Island sizes derive from the measured menu bar height; all geometry
   lives in `NotchLayout` (`Geometry.swift`).
   The accent (`appearance.accent`) is `#RRGGBB`, `system` (macOS's accent,
@@ -395,10 +421,12 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   by another, which put the icons outside the capsule.
   `appearance.material` (Settings → General → Panel): Solid (default) or
   Glass, macOS 26 Liquid Glass for the open panel. The closed notch and
-  the toast are glass too only without a hardware notch and with Closed
-  notch: Match theme (`closedDrawsGlass`), and the glass then stays through
-  opening and closing; with a notch, or Always dark, they stay black to
-  blend with the camera housing, and the Shrink strip stays solid. Glass needs a
+  the toast are glass too whenever there is no hardware notch
+  (`closedDrawsGlass`), and the glass then stays through opening and
+  closing; with a notch they stay black to blend with the camera housing,
+  and the Shrink strip stays solid. Closed notch only picks the scheme:
+  Always dark is dark glass, Match theme follows the theme (Dec 2026:
+  Always dark used to force solid black too; they are separate choices). Glass needs a
   build with the macOS 26 SDK (`#if compiler(>=6.2)`) and macOS 26 at run
   time (`GlassSupport`); otherwise the row is disabled with the reason and
   the panel draws Solid. `ImageRenderer` snapshots never show glass.
@@ -1237,6 +1265,52 @@ still desktop only, not over moving content.
 A feature was removed for cost: bars that followed the music through a
 Core Audio tap cost about 3 % CPU and 7 MB while playing, against 0 % for
 the plain animation.
+
+## Private and undocumented APIs (open issues: re-check on every macOS update)
+
+Each of these can break without notice. None may take anything else down
+with it: when one fails, only its own feature goes quiet. So private
+functions are looked up at run time (`dlsym`) and never linked by name
+(`@_silgen_name` or an `extern` declaration): a symbol a macOS update
+removed would stop the app from launching. Add every new
+one here with where it lives, what breaks, and how to check it.
+
+Apple private or undocumented:
+- **MediaRemote** (`/System/Library/PrivateFrameworks/MediaRemote.framework`,
+  `MRMediaRemoteGetNowPlayingInfo`, `…RegisterForNowPlayingNotifications`,
+  `…SendCommand`, the `kMRMediaRemote…` keys) in `macos/NowPlayingHelper/nowplaying.m`,
+  loaded into the entitled `/usr/bin/perl` because macOS 15.4+ answers only
+  Apple-entitled processes. Breaks: now playing, the progress ring, track
+  peeks, transport buttons. Check: play something in a browser tab.
+- **`responsibility_get_pid_responsible_for_pid`** (private libsystem, `dlsym`)
+  in `nowplaying.m`, to name the app behind a helper process. Breaks: the
+  wrong app named as the player.
+- **`CGSMainConnectionID` / `CGSCopyManagedDisplaySpaces`** (private
+  CoreGraphics/SkyLight, `dlsym`) in `FullScreenSpaces.swift`; reads
+  the keys `Display Identifier`, `Current Space`, `ManagedSpaceID`, `Spaces`,
+  `TileLayoutManager`, `type` (4 = full screen). Breaks: "Shrink in full
+  screen" stops shrinking (the notch shows as usual). Check: turn it on, on
+  a Mac without a notch, and make a video full screen.
+- **`AppleClamshellState`** (an undocumented `IOPMrootDomain` property) in
+  `crates/platform/src/display.rs`. Breaks: closed-lid mode cannot tell the
+  lid is shut.
+- **`com.apple.screenIsLocked` / `com.apple.screenIsUnlocked`** (undocumented
+  distributed notifications) in `ScreenPresence.swift`. Breaks: reminders
+  and the gauges count time while the screen is locked.
+- **Notification Center's accessibility tree** (`com.apple.notificationcenterui`,
+  its banner subroles and identifiers) in `SystemNotificationObserver.swift`.
+  Breaks: other apps' banners stop appearing. Never yet run against the real
+  one (see Not done yet).
+- **`x-apple.systempreferences:` URLs** in `Bridge.swift`. Breaks: the
+  "Open System Settings" buttons open the wrong pane or nothing.
+
+Other vendors' undocumented formats and endpoints (see How it works):
+- Claude Code session transcripts (today's token totals), Codex session
+  logs (`rollout-*.jsonl`, Codex limits).
+- `claude.ai/api/organizations/{org}/usage` and Claude Desktop's cookie
+  store layout (Chromium `v10`, the `Claude Safe Storage` key).
+- `api.anthropic.com/api/oauth/usage` with `anthropic-beta: oauth-2025-04-20`
+  and the `Claude Code-credentials` Keychain item.
 
 ## Decisions and why
 

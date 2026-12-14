@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Liquid Glass (macOS 26) for the open panel, and for the closed notch and
-/// the toast where those follow the theme.
+/// the toast on a display without a notch.
 ///
 /// Two gates: the build must use the macOS 26 SDK (Swift 6.2 or later, which
 /// ships with it), and the system must be macOS 26 or later. A build made
@@ -9,7 +9,7 @@ import SwiftUI
 /// kept, so the same saved file shows glass once a newer build runs.
 ///
 /// The closed notch and the toast use it only on a display without a notch
-/// and with "Closed notch: Match theme" (`closedDrawsGlass`). With a camera
+/// (`closedDrawsGlass`); "Closed notch: Always dark" makes it dark glass. With a camera
 /// housing they stay black to blend with it (glass there would show a black
 /// cut-out in a translucent band, and its edge highlight would outline the
 /// housing).

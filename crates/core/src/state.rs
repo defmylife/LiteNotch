@@ -88,6 +88,10 @@ pub struct General {
     pub usage_alerts: bool,
     /// Show the notch on every display instead of only the built-in one.
     pub all_screens: bool,
+    /// On a display without a notch, shrink to the thin strip while it shows
+    /// a full-screen app (a video, a full-screen terminal), as Shrink Always
+    /// does. No effect beside a hardware notch.
+    pub shrink_full_screen: bool,
     /// Look for a newer LiteNotch at start and once a day, which contacts
     /// GitHub. Off by default: the "Check for updates" button is the way
     /// to ask without it.
@@ -101,6 +105,7 @@ impl Default for General {
             hover_to_expand: true,
             usage_alerts: true,
             all_screens: false,
+            shrink_full_screen: false,
             check_updates: false,
         }
     }
@@ -4979,6 +4984,8 @@ mod tests {
         assert_eq!(s.appearance.accent, DEFAULT_ACCENT);
         assert_eq!(s.appearance.notch_style, NotchStyle::Attached);
         assert!(!s.general.all_screens);
+        assert!(!s.general.shrink_full_screen);
+        s.general.shrink_full_screen = true;
         s.appearance.theme = ThemeChoice::Light;
         s.appearance.accent = "3366ff".into();
         s.appearance.notch_style = NotchStyle::Island;
@@ -4995,6 +5002,10 @@ mod tests {
         assert_eq!(v.appearance.accent, "#3366FF");
         assert_eq!(v.appearance.notch_style, NotchStyle::Island);
         assert!(v.general.all_screens);
+        assert!(v.general.shrink_full_screen);
+        // Saved before the field existed: full-screen apps change nothing, as before.
+        let old: General = serde_json::from_value(json!({"all_screens": true})).unwrap();
+        assert!(!old.shrink_full_screen);
         s.appearance.accent = "not a colour".into();
         cmd(
             &mut c,

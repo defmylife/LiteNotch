@@ -219,6 +219,9 @@ struct SettingsTab: View {
                         set: { draft.appearance.shrink = $0 }),
                     label: "Shrink", height: NControl.small)
             }
+            toggle(
+                "Shrink in full screen", $draft.general.shrinkFullScreen,
+                caption: "A thin strip while a video or app is full screen. Peeks and notifications still show.")
         } else {
             // Beside a camera housing the only useful choice is to keep
             // the sides clear: an empty notch already is just the notch.

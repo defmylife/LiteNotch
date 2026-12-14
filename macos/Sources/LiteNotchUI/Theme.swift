@@ -136,6 +136,12 @@ enum NT {
     /// approval detail) and a control or row (fields, hover fills, tiles).
     static let radiusContainer: CGFloat = 14
     static let radiusControl: CGFloat = 8
+    /// Corners of something highlighted `padding` in from a surface whose
+    /// corners are `outer`: the two curves stay parallel (Apple HIG,
+    /// concentric corners; Sea, 2026-12-14: an 8 pt selected row 6 pt in
+    /// from a 26 pt card looked odd). A row shorter than twice this is drawn as a
+    /// capsule by `RoundedRectangle` itself.
+    static func concentric(outer: CGFloat, padding: CGFloat) -> CGFloat { max(0, outer - padding) }
     /// Opacity of a control or row that cannot be used right now (was
     /// 0.35, 0.4 or 0.5 by screen).
     static let disabledOpacity: Double = 0.4
@@ -559,17 +565,20 @@ extension View {
 
     /// A subtle fill under the pointer for a clickable row. The fill reaches
     /// `inset` past the row's edges so text stays aligned with its header.
-    func rowHover(inset: CGFloat = 6) -> some View { modifier(RowHover(inset: inset)) }
+    func rowHover(inset: CGFloat = 6, radius: CGFloat = NT.radiusControl) -> some View {
+        modifier(RowHover(inset: inset, radius: radius))
+    }
 }
 
 private struct RowHover: ViewModifier {
     let inset: CGFloat
+    let radius: CGFloat
     @State private var hover = false
 
     func body(content: Content) -> some View {
         content
             .background(
-                RoundedRectangle(cornerRadius: NT.radiusControl, style: .continuous)
+                RoundedRectangle(cornerRadius: radius, style: .continuous)
                     .fill(hover ? NT.fill : Color.clear)
                     .padding(.horizontal, -inset)
             )

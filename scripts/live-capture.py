@@ -15,6 +15,7 @@ The user's screen is in use while this runs, so it
 
     scripts/live-capture.py --out /tmp/shots                       # 8 looks x home
     scripts/live-capture.py --tabs home clipboard --label after --out DIR
+    scripts/live-capture.py --tabs toast --out DIR                  # a banner, panel closed
     scripts/live-capture.py --styles island --materials glass --no-warn ...
 """
 import argparse, itertools, json, os, shutil, subprocess, sys, tempfile, time
@@ -81,8 +82,14 @@ def shot(app, out, style, material, theme, tab, x, settle):
         "day": {"home_card": "body"},
     }
     Path(data, "state.json").write_text(json.dumps({"settings": settings}))
-    env = dict(os.environ, LITENOTCH_DATA_DIR=data, LITENOTCH_BENCH_OPEN="1",
-               LITENOTCH_BENCH_TAB=tab, LITENOTCH_BENCH_COMMANDS='[{"cmd":"body_drink"}]')
+    toast = tab == "toast"
+    env = dict(os.environ, LITENOTCH_DATA_DIR=data, LITENOTCH_BENCH_COMMANDS='[{"cmd":"body_drink"}]')
+    if not toast:
+        # `agents.usage`: a tab's sub-page (LITENOTCH_BENCH_PANE).
+        name, _, pane = tab.partition(".")
+        env.update(LITENOTCH_BENCH_OPEN="1", LITENOTCH_BENCH_TAB=name)
+        if pane:
+            env.update(LITENOTCH_BENCH_PANE=pane)
     try:
         for attempt in range(1, 4):
             wait_still()
@@ -90,6 +97,13 @@ def shot(app, out, style, material, theme, tab, x, settle):
             proc = subprocess.Popen([f"{app}/Contents/MacOS/LiteNotch"], env=env,
                                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             time.sleep(settle)
+            if toast:
+                # A banner over the socket, as a script would send one; the
+                # panel stays closed, so the toast shows.
+                subprocess.run([f"{app}/Contents/Helpers/litenotch", "notify", "Build finished",
+                                "All tests passed", "--priority", "high"],
+                               env=dict(os.environ, LITENOTCH_SOCKET=f"{data}/litenotch.sock"))
+                time.sleep(1.5)
             subprocess.run(["screencapture", "-x", "-R", f"{x},0,{SHOT_W},{SHOT_H}", str(out)])
             touched = idle_secs() < time.time() - started
             proc.terminate()
@@ -124,7 +138,8 @@ def main():
     p.add_argument("--materials", nargs="+", default=["glass", "solid"])
     p.add_argument("--themes", nargs="+", default=["dark", "light"])
     p.add_argument("--tabs", nargs="+", default=["home"],
-                   help="home music timer clipboard agents inbox settings calendar")
+                   help="home music timer clipboard agents inbox settings calendar, "
+                   "a sub-page as agents.usage, or toast (a banner with the panel closed)")
     p.add_argument("--label", default="live")
     p.add_argument("--out", required=True)
     p.add_argument("--settle", type=float, default=4.0, help="seconds from launch to shot")

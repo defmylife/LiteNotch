@@ -31,8 +31,10 @@ or letter spacing, except the eyebrow (`CardLabel`) at the top of a floating
 card in this fork. Labels in sentence case.
 
 Corners nest: a shape inside another, `inset` in from its edge, has the
-outer radius minus `inset`, so the two curves stay parallel. A new card
-surface takes its radius from what sits in it, not from the eye.
+outer radius minus `inset`, so the two curves stay parallel
+(`NT.concentric(outer:padding:)`; Island's Settings sidebar row: 26 − 6
+= 20). A new card surface takes its radius from what sits in it, not from
+the eye.
 
 Deleting stored data asks first, always the same way: `DeleteConfirm`
 through `PanelState.ask`, a question over the panel that names what goes

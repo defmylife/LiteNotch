@@ -101,18 +101,21 @@ struct SettingsTab: View {
                 // a card per row was too busy).
                 HStack(alignment: .top, spacing: ModuleGrid.gap) {
                     sidebar
-                        .padding(NSpace.s)
-                        .frame(width: 132 + 2 * NSpace.s)
+                        .padding(Self.sidebarPad)
+                        .frame(width: 132 + 2 * Self.sidebarPad)
                         .frame(maxHeight: .infinity)
                         .module()
+                    // The vertical padding is outside the scroll view, so
+                    // a row scrolled to the edge is cut by a straight line
+                    // inside the card, never by its round corners (it was
+                    // inside, and the last row showed clipped by the corner).
                     NotchScroll {
                         HairlineStack { pane }
                             .padding(.horizontal, NSpace.l)
-                            .padding(.vertical, NSpace.l)
                             .frame(maxWidth: .infinity, alignment: .topLeading)
                     }
+                    .padding(.vertical, NSpace.l)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                    .clipShape(RoundedRectangle(cornerRadius: ModuleGrid.radius, style: .continuous))
                     .module()
                     .id(model.settingsSection)
                 }
@@ -157,6 +160,14 @@ struct SettingsTab: View {
 
     /// Scrolls: with more sections than fit, a fixed column made the whole
     /// tab taller than the panel and cut off the bottom of the pane beside it.
+    /// A sidebar row's corners. Island: concentric with the card it sits
+    /// in (`NSpace.s` in from its `ModuleGrid.radius`). Attached: as before.
+    static func rowRadius(floating: Bool) -> CGFloat {
+        floating ? NT.concentric(outer: ModuleGrid.radius, padding: sidebarPad) : NT.radiusControl
+    }
+    private var rowRadius: CGFloat { Self.rowRadius(floating: floating) }
+    static let sidebarPad = NSpace.s
+
     private var sidebar: some View {
         ScrollViewReader { proxy in
             NotchScroll {
@@ -176,10 +187,10 @@ struct SettingsTab: View {
                             .padding(.horizontal, NSpace.m)
                             .frame(height: NControl.regular)
                             .background(
-                                on ? NT.fillHi : Color.clear, in: RoundedRectangle(cornerRadius: NT.radiusControl, style: .continuous)
+                                on ? NT.fillHi : Color.clear, in: RoundedRectangle(cornerRadius: rowRadius, style: .continuous)
                             )
                             .contentShape(Rectangle())
-                            .rowHover(inset: 0)
+                            .rowHover(inset: 0, radius: rowRadius)
                         }
                         .buttonStyle(.plain)
                         .accessibilityAddTraits(on ? .isSelected : [])

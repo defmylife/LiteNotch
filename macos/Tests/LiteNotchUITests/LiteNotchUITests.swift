@@ -696,6 +696,38 @@ final class GeometryTests: XCTestCase {
         XCTAssertFalse(shrinks(.unknown, empty))
     }
 
+    /// The toast stays where it was before the open panel moved up to
+    /// `islandPanelTop` (Sea, 2026-12-14, "did you move the toast?"): in
+    /// numbers, so a change to a shared constant cannot move it unseen.
+    func testToastKeepsItsPlaceWhenTheOpenPanelMovesUp() {
+        let bare = NotchLayout(style: .island, notch: NotchGeometry.fallbackSize, hasNotch: false, menuBarHeight: 24)
+        let notched = NotchLayout(style: .island, notch: CGSize(width: 185, height: 32), hasNotch: true, menuBarHeight: 32)
+        XCTAssertEqual(bare.top(for: .toast), 30)
+        XCTAssertEqual(bare.size(for: .toast, compact: nil).height, 74)
+        XCTAssertEqual(notched.top(for: .toast), 38)
+        XCTAssertEqual(notched.size(for: .toast, compact: nil).height, 82)
+        // Only the open panel moved.
+        XCTAssertEqual(bare.top(for: .expanded), 6)
+        XCTAssertNotEqual(bare.top(for: .toast), bare.top(for: .expanded))
+        // Attached unchanged: under the notch, or flush without one.
+        let attached = NotchLayout(style: .attached, notch: CGSize(width: 185, height: 32), hasNotch: true, menuBarHeight: 32)
+        XCTAssertEqual(attached.top(for: .toast), 0)
+        XCTAssertEqual(attached.toastRowTop, 32)
+        let attachedBare = NotchLayout(style: .attached, notch: NotchGeometry.fallbackSize, hasNotch: false, menuBarHeight: 24)
+        XCTAssertEqual(attachedBare.toastRowTop, 0)
+    }
+
+    /// Concentric corners (Sea, 2026-12-14): a highlighted row `padding` in
+    /// from a card keeps the card's curve. Island's Settings sidebar: 26 pt
+    /// card, `NSpace.s` (6) in, 20 pt row; Attached keeps its 8 pt rows.
+    func testConcentricCorners() {
+        XCTAssertEqual(NT.concentric(outer: 26, padding: 8), 18)
+        XCTAssertEqual(NT.concentric(outer: 8, padding: 12), 0, "never negative")
+        XCTAssertEqual(SettingsTab.rowRadius(floating: true), ModuleGrid.radius - NSpace.s)
+        XCTAssertEqual(SettingsTab.rowRadius(floating: true), 20)
+        XCTAssertEqual(SettingsTab.rowRadius(floating: false), NT.radiusControl)
+    }
+
     func testIslandLayoutSitsInsideTheMenuBar() {
         let pomo = CompactView(kind: .pomodoro, title: "Focus", value: "", endsAtMs: 1, totalSecs: 1500, count: 0)
         // No notch, 24 pt menu bar: a capsule 3 pt in from top and bottom.

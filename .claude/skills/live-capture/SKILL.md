@@ -1,6 +1,6 @@
 ---
 name: live-capture
-version: 1
+version: 2
 description: Capture the open panel from the real running app (real Liquid Glass, active look, glass z-order) in every look (Attached/Island × Glass/Solid × Dark/Light) and any tab, as labelled contact sheets. Use for any visual change to the open panel or toast, when asked for previews, "render every variant", before/after of glass or palette, or to check a fix in the real app. Snapshots cannot show glass; this can.
 ---
 
@@ -36,6 +36,8 @@ runs (a past click sweep opened a menu that took over the Mac).
 |---|---|
 | every look, Home (default) | `--out DIR` |
 | other tabs | `--tabs home clipboard agents settings ...` |
+| a sub-page | `--tabs agents.usage timer.meeting` |
+| the toast (a banner, panel closed) | `--tabs toast` (sent with the bundled `litenotch notify`) |
 | fewer looks | `--styles island`, `--materials glass`, `--themes dark` |
 | before / after | run on each build with `--label before` / `--label after`, same `--out` |
 | the code has changed since the last bench build | `--build` |
@@ -47,7 +49,7 @@ Put `--out` in the scratchpad; send the sheets with SendUserFile.
 
 - The backdrop is whatever is behind the panel (desktop, windows): glass
   takes its colour from it, so compare looks from one run, not across days.
-- Only the open panel at 660 x 340 pt from the top centre; the closed notch
+- Only the top centre, 660 x 340 pt (the open panel, or the toast); the closed notch
   is `sample-sheet`'s job.
 - State is set through the saved settings and `LITENOTCH_BENCH_COMMANDS`
   (a drink, so the gauges have levels); a look that needs other state needs

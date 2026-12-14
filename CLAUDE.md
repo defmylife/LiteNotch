@@ -548,7 +548,14 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   camera and the content starts `islandPanelDrop` below it
   (`max(islandPanelTop, bar + drop − islandHeaderHeight)`: 6 for a 32 pt
   notch, 12 for 38); that is why the bar's middle must stay empty there.
-  The toast keeps `bar + islandPanelDrop`. Every pill on the bar's row
+  The toast keeps `bar + islandPanelDrop` (30 pt / 38 pt, the same in
+  glass-active 63f1ada, a39bf97 and faf7bde; pinned in numbers by
+  `testToastKeepsItsPlaceWhenTheOpenPanelMovesUp`). Sea saw it as moved
+  (2026-12-14): until faf7bde the toast and the open panel started at the
+  same line, so a toast grew into the panel in place; now the panel opens
+  24 pt higher than the toast. Raising the toast too would put it over
+  the menu bar's middle and, beside a notch, over the camera (both tried
+  and dropped Dec 2026, Toast placement above). Every pill on the bar's row
   (the two tab groups, the sub-menu, search row or title between them)
   is `NControl.bar` (30) tall; the sub-menus were 24 and looked smaller.
   `IslandOrderTests` renders the bar on every tab and sub-page: with a
@@ -572,7 +579,20 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   in the Island style the open panel has no background of its own and
   every block is a card of its own (`module()`, continuous corners of
   26 pt, 12 pt apart on a four-column grid of the 552 pt content width;
-  tokens and the concentric-corner rule in DESIGN.md):
+  tokens and the concentric-corner rule in DESIGN.md). **Concentric
+  corners** (Sea, 2026-12-14: an 8 pt selected row in a 26 pt card
+  looked odd; Apple HIG, concentric corners): something highlighted
+  `padding` in from a surface has `NT.concentric(outer:padding:)` =
+  outer − padding, never a fixed radius. The Settings sidebar's rows are
+  6 pt (`NSpace.s`) in from the 26 pt card, so 20 pt (selected and hover;
+  `RoundedRectangle` draws a 24 pt row as a capsule). Capsules in capsules
+  (tab bar, `SegmentedPill`) and `Card`s 12 pt inside a card already obey
+  it. `ConcentricRectangle` would do this by itself but is macOS 26 only.
+  The Settings pane keeps its vertical padding outside the scroll view,
+  so a row scrolled to the edge is cut by a straight line inside the
+  card, never by its round corners (it was inside, and the last row was
+  clipped by the corner). Attached keeps 8 pt rows; all 640 snapshots
+  are the same pixels before and after:
   Home's big card is 2 x 2 (`ModuleGrid.width(2)`, 270 pt; a wellness page
   keeps its mockup width), the timer is 2 x 1 with the calendar and day
   rows under it when they are on (36 pt each), agents and inbox are 1 x 1

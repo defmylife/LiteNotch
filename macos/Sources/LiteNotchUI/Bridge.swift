@@ -620,10 +620,6 @@ public final class PanelState: ObservableObject {
     /// Where Home's big card is, in the hosting view (top-left origin), so
     /// an up/down swipe counts only over it. Not published: layout only.
     var homeCardFrame: CGRect = .null
-    /// Where the Calendar tab's date strip is while it scrolls sideways
-    /// (`.null` when it fits), so a sideways swipe there scrolls it
-    /// instead of changing tab. Not published: layout only.
-    var calendarStripFrame: CGRect = .null
     /// "Added", "Saved", "Deleted": shown beside the Calendar list's title
     /// for a few seconds after a change, so it is clear it happened.
     @Published public var calendarNotice: String?

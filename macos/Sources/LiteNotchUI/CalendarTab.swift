@@ -184,7 +184,7 @@ private struct CalendarList: View {
     private func strip(_ days: [CalendarText.Day], today: Int) -> some View {
         DateStrip(
             days: days, litDays: lit, fallback: placedAt ?? today, today: today, lead: scrolled ? nil : placedAt,
-            model: model, select: jump)
+            select: jump)
     }
 
     @ViewBuilder private var noticeLabel: some View {
@@ -405,9 +405,10 @@ private final class ListGeometry {
 
 /// A circle per day with events, and today always, marked with a ring;
 /// one pill behind the days on screen in the list below slides as
-/// the list scrolls. A click scrolls the list to that day. Scrolls
-/// sideways, and a sideways swipe over it scrolls it instead of changing
-/// tab.
+/// the list scrolls. A click scrolls the list to that day. It does not
+/// scroll sideways itself (no sideways scroller on any page, Sea, Dec
+/// 2026): it shows the circles that fit and follows the list, so a
+/// sideways swipe over it changes tab like anywhere else.
 private struct DateStrip: View {
     let days: [CalendarText.Day]
     @ObservedObject var litDays: LitDays
@@ -417,11 +418,15 @@ private struct DateStrip: View {
     /// The day kept at the left edge while the list is where it opened
     /// (today); nil once the user has scrolled.
     let lead: Int?
-    let model: PanelState
     let select: (Int) -> Void
 
     static let gap: CGFloat = 4
+    static let pitch = DateCircle.size + gap
     private static var motion: Animation? { NMotion.base }
+
+    /// The day at the left edge, by id, so days arriving above do not move it.
+    @State private var firstDay: Int?
+    @State private var width: CGFloat = 0
 
     private var lit: Set<Int> { Set(litDays.shown.isEmpty ? [fallback] : litDays.shown) }
 
@@ -433,23 +438,28 @@ private struct DateStrip: View {
         return a...b
     }
 
+    private var first: Int { firstDay.flatMap { id in days.firstIndex { $0.id == id } } ?? 0 }
+
     var body: some View {
-        ScrollViewReader { proxy in
-            ScrollView(.horizontal, showsIndicators: false) { circles }
-                .background(StripFrameReporter(model: model))
-                .onAppear { align(proxy) }
-                .onChange(of: lead) { _, _ in align(proxy) }
-                // Past days arriving push the circles right: put the lead
-                // back at the edge, or keep the lit ones in view.
-                .onChange(of: days.map(\.id)) { _, _ in align(proxy) }
-                .onChange(of: litSpan) { _, _ in
-                    if lead == nil { reveal(proxy, animated: true) }
-                }
-        }
+        circles
+            .fixedSize(horizontal: true, vertical: false)
+            .offset(x: -CGFloat(first) * Self.pitch)
+            .animation(Self.motion, value: firstDay)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .clipped()
+            .onGeometryChange(for: CGFloat.self) {
+                $0.size.width
+            } action: {
+                width = $0
+            }
+            .onAppear(perform: place)
+            .onChange(of: lead) { _, _ in place() }
+            .onChange(of: days.map(\.id)) { _, _ in place() }
+            .onChange(of: litSpan) { _, _ in place() }
+            .onChange(of: width) { _, _ in place() }
     }
 
     private var circles: some View {
-        let pitch = DateCircle.size + Self.gap
         let span = litSpan
         // Not lazy: a LazyHStack takes all the height offered, which made
         // the strip tall and the pill square, and saved no measurable time
@@ -458,14 +468,13 @@ private struct DateStrip: View {
             ForEach(days) { day in
                 DateCircle(day: day, lit: lit.contains(day.id), today: day.id == today) { select(day.id) }
                     .equatable()
-                    .id(day.id)
             }
         }
         .background(alignment: .leading) {
             if let span {
                 Capsule().fill(NT.accent)
-                    .frame(width: CGFloat(span.count) * pitch - Self.gap, height: DateCircle.size)
-                    .offset(x: CGFloat(span.lowerBound) * pitch)
+                    .frame(width: CGFloat(span.count) * Self.pitch - Self.gap, height: DateCircle.size)
+                    .offset(x: CGFloat(span.lowerBound) * Self.pitch)
                     .accessibilityHidden(true)
             }
         }
@@ -475,29 +484,27 @@ private struct DateStrip: View {
         .padding(.vertical, NSpace.xxs)
     }
 
-    /// The lead day at the left edge (after this layout, so it counts
-    /// circles that just arrived); without one, the lit ones in view.
-    private func align(_ proxy: ScrollViewProxy) {
-        DispatchQueue.main.async {
-            if let lead, days.contains(where: { $0.id == lead }) {
-                proxy.scrollTo(lead, anchor: .leading)
-            } else {
-                reveal(proxy, animated: false)
+    /// The lead day at the left edge; without one, the lit circles in
+    /// view, moving as little as needed so the strip does not jump.
+    private func place() {
+        guard !days.isEmpty else { return }
+        let shown = Self.fits(width)
+        var i = first
+        if let lead, let l = days.firstIndex(where: { $0.id == lead }) {
+            i = l
+        } else if let span = litSpan {
+            if span.lowerBound < i {
+                i = span.lowerBound
+            } else if span.upperBound >= i + shown {
+                i = min(span.lowerBound, span.upperBound - shown + 1)
             }
         }
+        i = max(0, min(i, days.count - shown))
+        if days[i].id != firstDay { firstDay = days[i].id }
     }
 
-    /// Brings the first lit circle into view, as little as needed, so the
-    /// strip does not jump while the list scrolls.
-    private func reveal(_ proxy: ScrollViewProxy, animated: Bool) {
-        guard let span = litSpan else { return }
-        let id = days[span.lowerBound].id
-        if animated {
-            withAnimation(Self.motion) { proxy.scrollTo(id) }
-        } else {
-            proxy.scrollTo(id)
-        }
-    }
+    /// How many whole circles fit in a strip this wide (at least one).
+    static func fits(_ width: CGFloat) -> Int { max(1, Int((width + gap) / pitch)) }
 }
 
 /// Equatable without its action, so a scroll redraws only the circles
@@ -535,22 +542,6 @@ private struct DateCircle: View, Equatable {
         .accessibilityLabel(Text(verbatim: day.title))
         .accessibilityAddTraits(lit ? .isSelected : [])
         .accessibilityHint(Text(verbatim: "Shows this day's events"))
-    }
-}
-
-/// Tells the panel where the date strip is while it scrolls sideways, so
-/// a sideways swipe there scrolls it instead of changing tab.
-private struct StripFrameReporter: View {
-    let model: PanelState
-
-    var body: some View {
-        GeometryReader { g in
-            let frame = g.frame(in: .global)
-            Color.clear
-                .onAppear { model.calendarStripFrame = frame }
-                .onChange(of: frame) { _, f in model.calendarStripFrame = f }
-                .onDisappear { model.calendarStripFrame = .null }
-        }
     }
 }
 

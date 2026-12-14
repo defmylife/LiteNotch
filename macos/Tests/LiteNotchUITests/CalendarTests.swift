@@ -925,9 +925,6 @@ final class CalendarTests: XCTestCase {
         XCTAssertEqual(lit.first, today, "the list opens on today")
         XCTAssertGreaterThanOrEqual(lit.count, 2, "every day on screen is lit, not today alone: \(lit)")
         XCTAssertFalse(lit.contains { $0 < today }, "no past day is on screen on opening")
-        // A LazyHStack once took all the height offered: a tall strip and
-        // a square pill. The strip is one row of circles.
-        XCTAssertLessThanOrEqual(p.calendarStripFrame.height, 40, "the strip is one row: \(p.calendarStripFrame)")
     }
 
     func testScrollingToTheTopReadsOnceAndTheListStaysPut() throws {

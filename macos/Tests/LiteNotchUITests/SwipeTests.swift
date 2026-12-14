@@ -174,18 +174,13 @@ final class CardSwipeTests: XCTestCase {
         XCTAssertEqual(p.tab, .home, "and on from Settings is Home")
     }
 
-    func testASidewaysSwipeOverTheCalendarsScrollingDateStripScrollsItInstead() throws {
+    func testASidewaysSwipeOnTheCalendarTurnsTheTabEvenOverTheDateStrip() throws {
+        // No page scrolls sideways (Sea, Dec 2026), so no spot of a page
+        // keeps a sideways swipe from turning the tab.
         let p = try panel(calendar: true)
         p.selectTab(.calendar)
-        p.calendarStripFrame = CGRect(x: 100, y: 10, width: 200, height: 30)
-        let right = SwipeTracker.Step(axis: .horizontal, forward: true)
-        p.swiped(right, from: CGPoint(x: 150, y: 20))
-        XCTAssertEqual(p.tab, .calendar, "over the strip the tab stays")
-        p.swiped(right, from: CGPoint(x: 150, y: 100))
-        XCTAssertNotEqual(p.tab, .calendar, "below it the tab turns as anywhere else")
-        p.selectTab(.home)
-        p.swiped(right, from: CGPoint(x: 150, y: 20))
-        XCTAssertEqual(p.tab, .music, "a stale strip frame matters on the Calendar tab only")
+        p.swiped(SwipeTracker.Step(axis: .horizontal, forward: true), from: CGPoint(x: 150, y: 20))
+        XCTAssertNotEqual(p.tab, .calendar)
     }
 
     func testNothingTurnsWhileTypingOrClosed() throws {

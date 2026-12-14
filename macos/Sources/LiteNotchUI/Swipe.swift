@@ -110,7 +110,6 @@ extension PanelState {
         guard expanded, !keyboardRequested, !welcome, view?.agents.pending.isEmpty ?? true else { return }
         switch step.axis {
         case .horizontal:
-            if tab == .calendar, let start, calendarStripFrame.contains(start) { return }
             // Island: a swipe right on a detail page goes back to its parent.
             if layout.island, !step.forward, detailBack() { return }
             let tabs = swipeTabs

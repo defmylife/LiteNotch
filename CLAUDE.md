@@ -887,8 +887,10 @@ scripts/         build-app.sh, bench.sh, coverage.sh
     days arrive (`lead`); once the user scrolls it moves as little as
     needed to keep the pill in view. The pill animates on the lit days,
     not their indices, so days arriving do not slide it. A click scrolls
-    the list to that day. A sideways swipe over the strip scrolls it
-    instead of changing tab (`calendarStripFrame`).
+    the list to that day. In this fork the strip does not scroll
+    sideways: it is clipped to the circles that fit and slides only to
+    follow the list, so a sideways swipe over it changes tab (see "Every
+    page can be swiped").
   - *The form* writes title, times, calendar, place, link and notes
     (`EventDraft.changes`: only what changed; a bare `meet.example/x`
     gets `https://`; notes cut short on the event page are not editable
@@ -1379,6 +1381,14 @@ command after changing the core.
   aiming and matches macOS's own gestures. Left/right moves between tabs,
   up/down between the pages of a card; a new page, pane or sub-view must
   be reachable and leavable by a swipe as well as by its button.
+  No page scrolls sideways (Sea, 2026-12-14, option C of the
+  swipe-by-area research): a sideways scroller fights the swipe that
+  changes tab. What does not fit goes into a vertical list, wraps, or
+  moves a level down. The Calendar's date strip was the last one; it now
+  shows the circles that fit and follows the list (`DateStrip.place`),
+  and the strip's swipe exception (`calendarStripFrame`) is gone. A
+  registry of scroll areas with Safari-style edge hand-off (options A+B)
+  was the alternative, kept for if a sideways scroller is ever needed.
 - **The 3 rule** (Sea, 2026-12-11, reworded 2026-12-12; this fork). The
   panel is glanced at for seconds: fewer items read faster and cost
   fewer decisions. A key fact is what you read to decide or act (a

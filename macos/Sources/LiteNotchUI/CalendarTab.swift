@@ -441,11 +441,18 @@ private struct DateStrip: View {
     private var first: Int { firstDay.flatMap { id in days.firstIndex { $0.id == id } } ?? 0 }
 
     var body: some View {
-        circles
-            .fixedSize(horizontal: true, vertical: false)
-            .offset(x: -CGFloat(first) * Self.pitch)
-            .animation(Self.motion, value: firstDay)
-            .frame(maxWidth: .infinity, alignment: .leading)
+        // The circles are an overlay, so their full width never reaches
+        // layout: as content they widened the whole tab past the panel
+        // and pushed the list and the Today button off it (Dec 2026).
+        Color.clear
+            .frame(maxWidth: .infinity)
+            .frame(height: DateCircle.size + 2 * NSpace.xxs)
+            .overlay(alignment: .leading) {
+                circles
+                    .fixedSize()
+                    .offset(x: -CGFloat(first) * Self.pitch)
+                    .animation(Self.motion, value: firstDay)
+            }
             .clipped()
             .onGeometryChange(for: CGFloat.self) {
                 $0.size.width

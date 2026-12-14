@@ -925,6 +925,15 @@ final class CalendarTests: XCTestCase {
         XCTAssertEqual(lit.first, today, "the list opens on today")
         XCTAssertGreaterThanOrEqual(lit.count, 2, "every day on screen is lit, not today alone: \(lit)")
         XCTAssertFalse(lit.contains { $0 < today }, "no past day is on screen on opening")
+
+        // A day with events on each of the next four weeks: the strip has
+        // more circles than fit, and must not widen the tab for them (it
+        // once pushed the list and the Today button off the panel).
+        vm.calendar.range?.events += (2..<28).map { event("d\($0)", $0, 10) }
+        model.apply(vm)
+        host.rootView = CalendarTab(vm: try XCTUnwrap(model.view), model: p)
+        spin(0.3)
+        XCTAssertLessThanOrEqual(host.fittingSize.width, 560, "the strip fits the tab: \(host.fittingSize)")
     }
 
     func testScrollingToTheTopReadsOnceAndTheListStaysPut() throws {

@@ -33,6 +33,16 @@ final class NotchPanel: NSPanel {
     ]
 
     override var canBecomeKey: Bool { allowsKey }
+
+    /// Private AppKit hook (undocumented): Liquid Glass draws its active
+    /// look (full blur) only in a window with the active appearance,
+    /// normally the key window, and grey frost otherwise. The panel is
+    /// rarely key (making it key while open took the keyboard from the
+    /// app the user was typing in), so it claims the active appearance.
+    /// Checked on macOS 27.2: the same pixels as a key window. If a macOS
+    /// update renames it, nothing breaks; the glass is grey again.
+    @objc func _hasActiveAppearance() -> Bool { true }
+    @objc func _hasActiveAppearanceIgnoringKeyFocus() -> Bool { true }
     override var canBecomeMain: Bool { false }
 }
 

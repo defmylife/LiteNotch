@@ -1349,6 +1349,15 @@ Other vendors' undocumented formats and endpoints (see How it works):
   line one thing up with another, and a few large one-off offsets (24, 26,
   40). Checked with before/after renders of every fixture
   (`LiteNotchSnapshot`) and `OverflowTests`; not yet seen in the running app.
+- Liquid Glass draws its active look only in a window with the active
+  appearance, normally the key window, and grey frost otherwise; the
+  panel is rarely key, so `NotchPanel` overrides AppKit's private
+  `_hasActiveAppearance` (and `…IgnoringKeyFocus`) to claim it (Dec 2026,
+  checked on macOS 27.2: the same pixels as a key window). Making the
+  panel key while open was tried and dropped: it took the keyboard from
+  the app the user was typing in. Undocumented, so a macOS update may
+  rename it; then the glass is grey again and nothing else breaks
+  (`NotchPanelTests` checks the selectors are still answered).
 
 ## Not done yet
 

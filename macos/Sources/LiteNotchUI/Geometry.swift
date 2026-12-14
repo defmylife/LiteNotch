@@ -157,9 +157,17 @@ extension NotchGeometry {
     /// Width between the wings on a screen without a notch: nothing to step
     /// around, so only a little room between the two sides.
     public static let islandCenterWidth: CGFloat = 50
-    /// Gap between the bottom of the menu bar and the island panel, so
-    /// the panel reads as island rather than hanging from the bar.
+    /// Gap between the bottom of the menu bar (or notch) and the island
+    /// toast, and the island panel's content beside a notch, so neither
+    /// reads as hanging from the bar.
     public static let islandPanelDrop: CGFloat = 6
+    /// Gap between the top of the screen and the open island panel (Sea,
+    /// 2026-12-14: "up near the top edge, not touching"). It was
+    /// `bar + islandPanelDrop`: 30 pt on a 24 pt menu bar, 38 beside a
+    /// 32 pt notch. The panel now covers the menu bar's middle while open,
+    /// as Attached does; beside a notch its tab bar sits level with the
+    /// camera, which is why the bar's middle stays empty there.
+    public static let islandPanelTop: CGFloat = 6
     /// Space between an island wing's content and the capsule's round end.
     public static let islandWingPadding: CGFloat = 7
     /// Height of the island panel's tab bar (it no longer shares a row
@@ -567,7 +575,14 @@ public struct NotchLayout: Equatable {
         // notch an overlap covered the camera, and over a menu bar it hid
         // the menu bar's middle.
         case .toast: return bar + NotchGeometry.islandPanelDrop
-        case .expanded: return bar + NotchGeometry.islandPanelDrop
+        // Near the top edge; beside a notch at least low enough that the
+        // content under the tab bar starts `islandPanelDrop` below the
+        // camera (a 38 pt notch: 12).
+        case .expanded:
+            guard hasNotch else { return NotchGeometry.islandPanelTop }
+            return max(
+                NotchGeometry.islandPanelTop,
+                bar + NotchGeometry.islandPanelDrop - NotchGeometry.islandHeaderHeight)
         }
     }
 

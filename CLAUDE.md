@@ -462,8 +462,8 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   (`toastExtraHeight`) tall. It used to keep the notch-high gap there too,
   because the toast took `notch.height` as its top in both cases, and
   without a notch that is the 32 pt stand-in, so an empty black band sat
-  above the text. Island: the toast starts where the panel
-  does (`bar + islandPanelDrop`); overlapping the band by 8 pt put it over
+  above the text. Island: the toast starts below the band
+  (`bar + islandPanelDrop`); overlapping the band by 8 pt put it over
   the camera. Island without a notch does the same: overlapping the menu
   bar by 8 pt hid its middle (`islandToastLift`, removed).
   Checked with `scripts/sample-sheet.py --only banner --crop 220` and
@@ -539,7 +539,24 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   (Island and no `hasNotch`, the panel's existing safe-area reading)
   decides; pages read it as `\.menuInBar` and drop their own row, which
   they keep with a notch. Attached is unchanged either way (its rows were
-  always on the page). Tested: `IslandOrderTests`, `OverflowTests`
+  always on the page).
+  **Where the open island panel sits** (Sea, 2026-12-14: "up near the top
+  edge, not touching"): `islandPanelTop` (6 pt) from the top of the
+  screen, over the menu bar's middle while open, as Attached covers it.
+  It was `bar + islandPanelDrop`: 30 pt under a 24 pt menu bar, 38 beside
+  a 32 pt notch. Beside a notch the tab bar's row is level with the
+  camera and the content starts `islandPanelDrop` below it
+  (`max(islandPanelTop, bar + drop − islandHeaderHeight)`: 6 for a 32 pt
+  notch, 12 for 38); that is why the bar's middle must stay empty there.
+  The toast keeps `bar + islandPanelDrop`. Every pill on the bar's row
+  (the two tab groups, the sub-menu, search row or title between them)
+  is `NControl.bar` (30) tall; the sub-menus were 24 and looked smaller.
+  `IslandOrderTests` renders the bar on every tab and sub-page: with a
+  185 and a 200 pt notch nothing is drawn in the notch's column, and
+  without one the middle widget covers exactly the tab groups' rows.
+  Seen in live captures with the bench build (no-notch and the
+  `LITENOTCH_BENCH_NOTCH` stand-in, glass, dark); not yet on a Mac with a
+  real notch. Tested: `IslandOrderTests`, `OverflowTests`
   (Island pages fit with the row on the page or in the bar), Attached
   snapshots unchanged pixel for pixel except the "1m ago" labels. Pages choose Island or Attached through `IslandOr`, `block()`
   and `barBlock()` in `Module.swift`; `FloatingCountTests` keeps the

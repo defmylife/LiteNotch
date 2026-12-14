@@ -504,6 +504,10 @@ enum NControl {
     static let small: CGFloat = 22
     static let regular: CGFloat = 24
     static let decision: CGFloat = 34
+    /// Island: every pill on the tab bar's row (the two tab groups and the
+    /// sub-menu, search or title between them), so they line up top and
+    /// bottom (Sea, 2026-12-14). A 24 pt tab button with 3 pt around it.
+    static let bar: CGFloat = 30
 }
 
 /// Three motions for the whole shell, each off when the user asks macOS to

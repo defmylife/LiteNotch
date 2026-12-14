@@ -1043,7 +1043,8 @@ struct TabBar: View {
             HStack(spacing: 2) {
                 ForEach(Self.left, id: \.self) { tabButton($0) }
             }
-            .padding(3)
+            .padding(.horizontal, 3)
+            .frame(height: NControl.bar)
             .modulePill()
             Spacer(minLength: NSpace.m)
             if model.layout.menuInBar { center }
@@ -1052,7 +1053,8 @@ struct TabBar: View {
                 keepAwakeButton
                 ForEach(right, id: \.self) { tabButton($0) }
             }
-            .padding(3)
+            .padding(.horizontal, 3)
+            .frame(height: NControl.bar)
             .modulePill()
         }
         .padding(.horizontal, ear + 11)
@@ -1077,11 +1079,11 @@ struct TabBar: View {
                         (TimerPane.focus, "Focus"), (TimerPane.meeting, "Meeting"),
                         (TimerPane.countdown, "Timer"),
                     ],
-                    selection: $model.timerPane, label: "Timer view")
+                    selection: $model.timerPane, label: "Timer view", height: NControl.bar)
             case .agents:
                 SegmentedPill(
                     options: [(AgentsPane.sessions, "Sessions"), (AgentsPane.usage, "Usage")],
-                    selection: $model.agentsPane, label: "Agents view")
+                    selection: $model.agentsPane, label: "Agents view", height: NControl.bar)
             case .clipboard:
                 ClipboardSearchBar(vm: vm, model: model)
             case .home where model.wellnessAnalytics:
@@ -1091,7 +1093,7 @@ struct TabBar: View {
                 }
                 .lineLimit(1).fixedSize()
                 .padding(.horizontal, NSpace.l)
-                .frame(height: NControl.regular)
+                .frame(height: NControl.bar)
                 .modulePill()
             default:
                 EmptyView()

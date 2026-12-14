@@ -707,23 +707,24 @@ final class GeometryTests: XCTestCase {
         XCTAssertEqual(
             bare.size(for: .closed, compact: pomo).width,
             NotchGeometry.islandCenterWidth + 2 * NotchGeometry.islandWingWidth(for: pomo))
-        // The toast and the panel both start below the menu bar.
+        // The toast starts below the menu bar; the open panel near the top
+        // edge, over the menu bar's middle (Sea, 2026-12-14).
         XCTAssertEqual(bare.top(for: .toast), 24 + NotchGeometry.islandPanelDrop)
-        XCTAssertEqual(bare.top(for: .expanded), 24 + NotchGeometry.islandPanelDrop)
+        XCTAssertEqual(bare.top(for: .expanded), NotchGeometry.islandPanelTop)
         XCTAssertGreaterThanOrEqual(NotchGeometry.islandPanelDrop, 4, "a visible gap under the menu bar")
         XCTAssertEqual(
             bare.size(for: .expanded, compact: pomo).height,
-            24 + NotchGeometry.islandPanelDrop + NotchGeometry.expandedSize.height)
+            NotchGeometry.islandPanelTop + NotchGeometry.expandedSize.height)
         // A hidden menu bar falls back to the stand-in's height.
         XCTAssertEqual(NotchLayout(style: .island, notch: NotchGeometry.fallbackSize, hasNotch: false).bar, 32)
         // With a notch the capsule keeps the notch's width and height band.
         let notched = NotchLayout(style: .island, notch: CGSize(width: 185, height: 38), hasNotch: true, menuBarHeight: 38)
         XCTAssertEqual(notched.centerWidth, 185)
         XCTAssertEqual(notched.capsuleHeight, 32)
-        XCTAssertEqual(notched.top(for: .expanded), 38 + NotchGeometry.islandPanelDrop)
-        // Beside a notch the toast starts where the panel does, below the
-        // camera, not over it.
-        XCTAssertEqual(notched.top(for: .toast), notched.top(for: .expanded))
+        // The tab bar level with the camera, the content under it below.
+        XCTAssertEqual(notched.top(for: .expanded), 38 + NotchGeometry.islandPanelDrop - NotchGeometry.islandHeaderHeight)
+        // Beside a notch the toast starts below the camera, not over it.
+        XCTAssertEqual(notched.top(for: .toast), 38 + NotchGeometry.islandPanelDrop)
         XCTAssertEqual(notched.toastRowTop, notched.top(for: .toast))
         XCTAssertEqual(notched.size(for: .toast, compact: nil).height, 38 + NotchGeometry.islandPanelDrop + NotchGeometry.toastExtraHeight)
         XCTAssertEqual(bare.toastRowTop, 24 + NotchGeometry.islandPanelDrop)
@@ -2822,7 +2823,7 @@ final class AppearanceOptionsTests: XCTestCase {
         island.open()
         XCTAssertEqual(
             island.targetSize.height,
-            24 + NotchGeometry.islandPanelDrop + NotchGeometry.expandedSize.height)
+            NotchGeometry.islandPanelTop + NotchGeometry.expandedSize.height)
         // Above the open panel the menu bar stays usable except under the notch.
         XCTAssertFalse(island.shapeContains(CGPoint(x: 5, y: 5)))
         XCTAssertTrue(island.shapeContains(CGPoint(x: island.targetSize.width / 2, y: 5)))

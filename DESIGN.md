@@ -21,7 +21,7 @@ first, with a one-line reason, then use it.
 | Disabled | `.opacity(NT.disabledOpacity)` | 0.4 for anything that cannot be used right now |
 | Motion | `withAnimation(NMotion.x)`, `.animation(NMotion.x, value:)` | fast 0.15 s ease-out (hover, toggles, tabs) · base 0.25 s snappy (slides, scrolls) · spring (the notch opening); all `nil` under Reduce Motion |
 | Spacing | `NSpace.x` | xxs 2 · xs 4 · s 6 · m 8 · l 12 · xl 16 · xxl 24 |
-| Control height | `NControl.x` | small 22 (pills in rows, Settings controls) · regular 24 (segmented controls, toolbars; the pills' default) · decision 34 (approval and question buttons) |
+| Control height | `NControl.x` | small 22 (pills in rows, Settings controls) · regular 24 (segmented controls, toolbars; the pills' default) · decision 34 (approval and question buttons) · bar 30 (Island: every pill in the tab bar's row, the two tab groups and whatever sits between them) |
 | Floating card (Island, this fork) | `.module()`, `ModuleGrid` | gap `NSpace.l` 12 · inset 12 · radius = `NT.radiusContainer` + inset = 26, for every card, a tab's included; four columns over 552 (`ModuleGrid.width(n)`) |
 | Eyebrow (this fork) | `CardLabel` | caption or captionStrong, capitals, tracking `NType.eyebrowTracking` 0.2 |
 | Panel | `NotchGeometry`, `NPanel` | 600 × 280 · inset ear + 14 · top 8 · bottom `NPanel.bottomInset` 20 · content 552 × 220 · lead card `NPanel.leadCardWidth` 226, gap `NPanel.leadCardGap` 12 |

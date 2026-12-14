@@ -452,8 +452,8 @@ struct ClipboardSearchBar: View {
         }
         .padding(.leading, NSpace.m)
         .padding(.trailing, NSpace.xs)
-        .padding(.vertical, 3)
         .frame(maxWidth: 320)
+        .frame(height: NControl.bar)
         .modulePill()
         .onChange(of: focused) { _, f in model.requestKeyboard(f) }
         .onDisappear { model.requestKeyboard(false) }

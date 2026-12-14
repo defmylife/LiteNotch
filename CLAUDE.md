@@ -1352,7 +1352,8 @@ Other vendors' undocumented formats and endpoints (see How it works):
 - Liquid Glass draws its active look only in a window with the active
   appearance, normally the key window, and grey frost otherwise; the
   panel is rarely key, so `NotchPanel` overrides AppKit's private
-  `_hasActiveAppearance` (and `…IgnoringKeyFocus`) to claim it (Dec 2026,
+  `_hasActiveAppearance` (and `…IgnoringKeyFocus`) to claim it while open
+  or showing a toast; the closed notch stays inactive (Dec 2026,
   checked on macOS 27.2: the same pixels as a key window). Making the
   panel key while open was tried and dropped: it took the keyboard from
   the app the user was typing in. Undocumented, so a macOS update may

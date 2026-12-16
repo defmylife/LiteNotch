@@ -33,6 +33,28 @@ final class NotchPanel: NSPanel {
     ]
 
     override var canBecomeKey: Bool { allowsKey }
+
+    /// True while the panel is open or showing a toast (`NotchPanelController`).
+    var looksActive = false {
+        didSet {
+            guard looksActive != oldValue else { return }
+            // AppKit asks the hook below when it redraws; nothing else
+            // tells it the answer changed.
+            contentView?.needsDisplay = true
+            contentView?.viewDidChangeEffectiveAppearance()
+        }
+    }
+
+    /// Private AppKit hook (undocumented): Liquid Glass draws its active
+    /// look (full blur) only in a window with the active appearance,
+    /// normally the key window, and grey frost otherwise. The panel is
+    /// rarely key (making it key while open took the keyboard from the
+    /// app the user was typing in), so it claims the active appearance
+    /// while open or showing a toast; the closed notch stays inactive.
+    /// Checked on macOS 27.2: the same pixels as a key window. If a macOS
+    /// update renames it, nothing breaks; the glass is grey again.
+    @objc func _hasActiveAppearance() -> Bool { looksActive || isKeyWindow }
+    @objc func _hasActiveAppearanceIgnoringKeyFocus() -> Bool { looksActive }
     override var canBecomeMain: Bool { false }
 }
 
@@ -260,6 +282,15 @@ public final class NotchPanelController {
         host.autoresizingMask = [.width, .height]
         window.contentView = host
         let entry = PanelEntry(window: window, state: state)
+        // Active glass while open or showing a toast, never closed.
+        // `receive(on:)` hops to the next turn, so `mode` is read after
+        // the change `objectWillChange` announced.
+        state.objectWillChange
+            .receive(on: DispatchQueue.main)
+            .map { [weak state] in state.map { $0.mode != .closed } ?? false }
+            .removeDuplicates()
+            .sink { [weak window] on in window?.looksActive = on }
+            .store(in: &entry.cancellables)
         // The window's appearance follows the theme: Liquid Glass reads the
         // window's NSAppearance, not SwiftUI's colorScheme, so a Light theme
         // on a Dark system still drew dark glass. System leaves it to macOS.

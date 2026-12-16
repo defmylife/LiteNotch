@@ -17,6 +17,10 @@ the section in the pull request that bumps the version in `Cargo.toml`.
 - **Keep awake with the lid closed** ended 12 hours after it was turned
   on, even if the lid had been opened and used since, so the next close
   put the Mac to sleep.
+- **Glass follows the theme**: a Light theme on a Dark Mac drew dark
+  glass; the panel's glass now follows the theme chosen in LiteNotch. Dark
+  glass is darkened a little so its text stays readable over a bright
+  window behind.
 
 ## 0.2.11-beta
 

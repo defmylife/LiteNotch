@@ -291,6 +291,21 @@ public final class NotchPanelController {
             .removeDuplicates()
             .sink { [weak window] on in window?.looksActive = on }
             .store(in: &entry.cancellables)
+        // The window's appearance follows the theme: Liquid Glass reads the
+        // window's NSAppearance, not SwiftUI's colorScheme, so a Light theme
+        // on a Dark system still drew dark glass. System leaves it to macOS.
+        model.$view
+            .map { $0?.settings.appearance.theme ?? .system }
+            .removeDuplicates()
+            .receive(on: DispatchQueue.main)
+            .sink { [weak window] theme in
+                switch theme {
+                case .dark: window?.appearance = NSAppearance(named: .darkAqua)
+                case .light: window?.appearance = NSAppearance(named: .aqua)
+                case .system, .unknown: window?.appearance = nil
+                }
+            }
+            .store(in: &entry.cancellables)
         state.$keyboardRequested
             .removeDuplicates()
             .receive(on: DispatchQueue.main)

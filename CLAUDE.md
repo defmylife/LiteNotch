@@ -430,9 +430,15 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   build with the macOS 26 SDK (`#if compiler(>=6.2)`) and macOS 26 at run
   time (`GlassSupport`); otherwise the row is disabled with the reason and
   the panel draws Solid. `ImageRenderer` snapshots never show glass.
-  Glass is always Apple's Frosted (`regular`) glass, untinted; there are
-  no style or tint options (tried and dropped), so the system's own glass
-  setting applies.
+  Glass is always Apple's Frosted (`regular`) glass; there are no style or
+  tint options (tried and dropped), so the system's own glass setting
+  applies. It is untinted in the light scheme and darkened a little in the
+  dark one (`NT.glassDarkTint`, `PanelFill`; Dec 2026): untinted dark glass
+  let a bright window behind wash out the panel's text. The window's
+  `appearance` follows the theme (`NotchPanelController.make`): glass reads
+  the window's NSAppearance, not SwiftUI's colorScheme, so a Light theme on
+  a Dark system drew dark glass. Checked in the running app on Sea's fork
+  (macOS 27.2) with live renders of each look; snapshots never draw glass.
   While an approval is waiting the panel is drawn Solid even with Glass
   chosen: its text is contrast-tested against the solid colour only.
 - **Agent integration** is Claude Code hooks → `litenotch hook` (reads the

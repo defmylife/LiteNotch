@@ -96,6 +96,37 @@ component, not to one screen.
   views; both are `StatusTag`. Beta is now caption-strong in text3, like
   Idle (it was caption in text2).
 
+## Review before you show it
+
+Agents add; they rarely take away. Before saying a UI change is done, answer
+each line in the pull request. Rule zero and the tokens above cover fonts,
+sizes, colours and spacing; this list covers what they do not.
+
+1. **Delete first.** What can go without losing meaning? A label, caption or
+   sentence that a number, icon or chart already says goes. No eyebrow text,
+   no section name that helps no decision, no `·` or an arrow character
+   standing in for an icon, no emoji.
+2. **Nothing outside the tokens.** Search the diff for numbers in `.font`,
+   `.padding`, `.frame`, `cornerRadius` and for `Color(`. Icons are SF
+   Symbols only, never a drawn one beside them, sized from `NGlyph`.
+3. **Hierarchy from text1 / text2 / text3 first.** Too loud: one step down.
+   Too faint: one step up. A new colour is the last resort, and `allow` and
+   `deny` mean Allow and Deny only.
+4. **Meaning is never colour alone.** A state shown in `allow`, `deny` or
+   `warning` also has a word or a symbol (WCAG "use of colour").
+5. **Names say the job.** `rowHover`, not `quiet`; a token or view is named
+   for what it does.
+6. **Real data.** Look at it with the fixtures and the edges: empty, zero,
+   a very long string, the largest value the core keeps (`SettingsLimits`).
+   Text from the view model goes through `VText`.
+7. **Motion only where something changes**, from `NMotion`; anything that
+   moves continuously is Core Animation. The `NMotion` tokens honour Reduce
+   Motion; a Core Animation layer must check it itself.
+8. **An icon-only control is an `IconButton`**, which carries its label for
+   VoiceOver and its tooltip. Do not build a second one.
+9. **Seen, not assumed.** Say what was seen in the running app (live capture)
+   and what only in snapshots.
+
 ## Not settled yet
 
 - The usage gauge's window mark ("5", "W") is 6.5 pt inside a 12 pt ring.
